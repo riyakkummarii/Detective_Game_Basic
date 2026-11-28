@@ -368,7 +368,7 @@ async function initGame() {
   });
   document.getElementById("year").textContent = new Date().getFullYear();
   const soundButton = document.getElementById("soundBtn");
-  soundButton.textContent = soundEnabled ? "🔊" : "🔇";
+  soundButton.classList.toggle("muted", !soundEnabled);
   soundButton.setAttribute("aria-label", soundEnabled ? "Mute sound" : "Enable sound");
   soundButton.title = soundEnabled ? "Mute sound" : "Enable sound";
   renderCaseList();
@@ -469,7 +469,7 @@ function playWrongSound() {
 function toggleSound() {
   soundEnabled = !soundEnabled;
   const button = document.getElementById("soundBtn");
-  button.textContent = soundEnabled ? "🔊" : "🔇";
+  button.classList.toggle("muted", !soundEnabled);
   button.setAttribute("aria-label", soundEnabled ? "Mute sound" : "Enable sound");
   button.title = soundEnabled ? "Mute sound" : "Enable sound";
   saveProgress();
@@ -920,7 +920,7 @@ function setSidebarToggleState(expanded) {
 function returnHome() {
   const caseView = document.getElementById("caseView");
   if (!caseView.classList.contains("hidden") && currentCaseIndex >= 0 && !caseFinished) {
-    if (!window.confirm("Leave this case without making an accusation? Clues inspected in this visit will reset. The case will remain unattempted and may appear in a later set.")) return;
+    if (!window.confirm("End this set and return home? You haven’t made an accusation, so this case can appear again in a future set. Cases with revealed answers won’t repeat; your clue progress will reset.")) return;
   }
 
   sessionActive = false;
