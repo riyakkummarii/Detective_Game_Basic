@@ -2,63 +2,261 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Detective Mystery Game</title>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <div class="game-container">
-    <h1>🕵️ Detective Mystery Game</h1>
-    <p id="storyText">Select a case to begin your investigation.</p>
-
-    <div id="caseSelector"></div>
-
-    <div id="cluesSection" class="hidden">
-      <h2>🔍 Clues</h2>
-      <div id="clueButtons"></div>
-      <div id="foundClues"></div>
-    </div>
-
-    <div id="suspectsSection" class="hidden">
-      <h2>👥 Suspects</h2>
-      <div id="suspectButtons"></div>
-    </div>
-
-    <div id="resultSection" class="hidden">
-      <h2>📜 Case Result</h2>
-      <p id="result"></p>
-      <button id="nextCaseBtn" class="hidden">➡️ Next Case</button>
-    </div>
-
-    <div id="scorePanel">
-      <h2>🏆 Scoreboard</h2>
-      <p id="totalScore">Total Score: 0</p>
-      <p id="casesSolved">Cases Solved: 0 / 10</p>
-      <div id="scoringRules">
-        <h3>📊 Scoring Rules</h3>
-        <ul>
-          <li>Correct accusation → Points based on difficulty: Easy = 10, Medium = 20, Hard = 30</li>
-          <li>Wrong accusation → 0 points</li>
-          <li>Clues help solve the case, but do not give points</li>
-          <li>Total score accumulates across all cases</li>
-        </ul>
+  <div class="app-shell">
+    <aside id="caseSidebar" class="sidebar">
+      <div class="brand">
+        <div class="brand-mark">D</div>
+        <div>
+          <p class="eyebrow">Case Bureau</p>
+          <h1>Detective Desk</h1>
+        </div>
+        <button id="sidebarCollapseBtn" class="sidebar-collapse-btn" type="button" aria-label="Collapse case sidebar" aria-expanded="true" aria-controls="caseSidebar" title="Collapse case sidebar">
+          <span class="desktop-collapse-icon" aria-hidden="true">‹</span><span class="mobile-close-icon" aria-hidden="true">×</span>
+        </button>
       </div>
-      <div id="scoreBreakdown">
-        <h3>📋 Score Breakdown</h3>
-        <ul id="scoreList"></ul>
-      </div>
-    </div>
-  </div> <!-- end of game-container -->
 
-  <!-- Footer with dynamic year -->
-  <footer style="text-align:center; margin-top:25px; padding:15px; color:#aaa; background:#1a1a3b; border-radius:10px;">
+      <div class="side-progress">
+        <div class="progress-heading">
+          <span>Investigation progress</span>
+          <strong id="progressText">0 / 70</strong>
+        </div>
+        <div class="progress-track"><div id="progressBar"></div></div>
+      </div>
+
+      <div class="scoring-guide" aria-label="Scoring guide">
+        <p>Correct accusation · base points</p>
+        <div class="scoring-base-grid">
+          <div title="Correct Easy accusation"><span>Easy</span><strong>100</strong></div>
+          <div title="Correct Medium accusation"><span>Medium</span><strong>200</strong></div>
+          <div title="Correct Hard accusation"><span>Hard</span><strong>300</strong></div>
+        </div>
+        <div class="scoring-rule" title="Each clue you inspect adds 20 points to a correct accusation"><span>Clue inspected</span><strong>+20 each</strong></div>
+        <div class="scoring-rule" title="A wrong accusation deducts 50 points"><span>Wrong accusation</span><strong>−50</strong></div>
+        <small>Clue bonus requires a correct accusation. Scores floor at 0. Easy + 3 clues = 160.</small>
+      </div>
+
+      <nav>
+        <div class="case-nav-heading">
+          <p class="nav-label">Cases in this set</p>
+          <label class="filter-label" for="caseFilter">Filter</label>
+        </div>
+        <select id="caseFilter" class="case-filter" aria-label="Filter cases" title="Filter this set by case status">
+          <option value="all">All cases</option>
+          <option value="unsolved">Unplayed</option>
+          <option value="correct">Solved correctly</option>
+          <option value="incorrect">Solved incorrectly</option>
+        </select>
+        <div id="caseSelector" class="case-list"></div>
+      </nav>
+
+    </aside>
+
+    <main class="workspace">
+      <button id="sidebarExpandBtn" class="sidebar-expand-btn" type="button" aria-label="Show case sidebar" aria-expanded="false" aria-controls="caseSidebar" title="Show case sidebar">›</button>
+      <header class="topbar">
+        <button id="menuBtn" class="menu-btn" type="button" aria-label="Open case menu" aria-expanded="false" aria-controls="caseSidebar" title="Open case menu">☰</button>
+        <button id="homeBtn" class="home-btn" type="button" aria-label="Return to bureau home" title="Return to bureau home">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 10.5 12 3.75l8.5 6.75M5.5 9.25v11h13v-11M9.5 20.25v-6.5h5v6.5"/></svg>
+        </button>
+        <div class="rank-block">
+          <span>Detective rank</span>
+          <strong id="rankName">Rookie</strong>
+        </div>
+        <button id="helpBtn" class="help-btn" type="button" aria-label="How to play" title="Instructions, scoring, and detective ranks"><span class="help-icon" aria-hidden="true">?</span><span class="top-action-label">How to play</span></button>
+        <button id="soundBtn" class="sound-btn" type="button" aria-label="Mute sound" title="Mute sound">🔊</button>
+        <button id="feedbackBtn" class="top-action-btn feedback-launch-btn" type="button" aria-label="Share feedback" title="Share feedback"><span aria-hidden="true">✉</span><span class="top-action-label">Feedback</span></button>
+        <button id="resetBtn" class="top-action-btn reset-btn" type="button" aria-label="Fresh start · zero score" aria-describedby="resetTooltip">
+          <span aria-hidden="true">↻</span><span class="top-action-label">Fresh start</span>
+          <span id="resetTooltip" class="reset-tooltip">Clears your career score and all case progress. Your detective name stays, and new sets will use random cases.</span>
+        </button>
+        <div class="score-block">
+          <span>Career score</span>
+          <strong id="totalScore">0</strong>
+        </div>
+      </header>
+
+      <div id="welcomeView" class="welcome-view">
+        <div class="welcome-card">
+          <p class="eyebrow">Bureau briefing</p>
+          <h2>Every detail matters.</h2>
+          <p>Review the evidence, compare timelines, and choose the suspect who is best supported by the facts.</p>
+          <p class="session-label">Choose an investigation length</p>
+          <div class="session-options">
+            <button class="session-btn" data-session="5" type="button" title="Play up to 5 random unplayed cases"><span>Quick</span><strong>5 cases</strong></button>
+            <button class="session-btn" data-session="10" type="button" title="Play up to 10 random unplayed cases"><span>Standard</span><strong>10 cases</strong></button>
+            <button class="session-btn" data-session="all" type="button" title="Play every remaining unplayed case"><span>Campaign</span><strong id="campaignLabel">All cases</strong></button>
+          </div>
+          <div id="allCasesComplete" class="all-complete-message hidden" aria-live="polite">
+            <strong>That’s every case in the bureau!</strong>
+            <p>We hope you enjoyed the mysteries. Please check back when we add more cases.</p>
+          </div>
+        </div>
+      </div>
+
+      <div id="caseView" class="case-view hidden">
+        <section class="case-header">
+          <div class="case-heading">
+            <div class="case-meta">
+              <span id="caseNumber">CASE 01</span>
+              <span id="caseDifficulty" class="difficulty">Easy</span>
+              <span id="caseStatus" class="status">Open</span>
+            </div>
+            <h2 id="caseTitle"></h2>
+          </div>
+          <div class="case-actions">
+            <button id="previousBtn" class="icon-btn" type="button" title="Previous case">←</button>
+            <button id="nextBtn" class="icon-btn" type="button" title="Next case">→</button>
+          </div>
+          <div class="score-snapshot">
+            <div class="case-score" aria-live="polite" title="Correct accusations earn the base score plus 20 points per clue inspected.">
+              <span id="caseScoreLabel" class="case-score-label">If correct</span>
+              <strong id="caseScoreTotal">0 pts</strong>
+              <span id="caseScoreBreakdown" class="case-score-breakdown">Base score · clue bonus</span>
+            </div>
+            <div class="session-score" aria-live="polite" title="Points earned in this set so far.">
+              <span id="sessionScoreLabel" class="case-score-label">Set score so far</span>
+              <strong id="sessionScoreTotal">0 pts</strong>
+              <span id="sessionScoreProgress" class="case-score-breakdown">0 cases scored</span>
+            </div>
+          </div>
+        </section>
+
+        <section class="briefing-card">
+          <div class="briefing-icon">◆</div>
+          <div>
+            <p class="section-kicker">Case briefing</p>
+            <p id="storyText"></p>
+          </div>
+        </section>
+
+        <div class="investigation-grid">
+          <section class="panel evidence-panel">
+            <div class="panel-heading">
+              <div>
+                <p class="section-kicker">Evidence locker</p>
+                <h3>Available clues</h3>
+              </div>
+              <span id="evidenceCount">0 / 0 examined</span>
+            </div>
+            <div id="clueButtons" class="clue-grid"></div>
+            <div class="evidence-log">
+              <p class="log-title">Evidence log</p>
+              <div id="foundClues" class="found-clues">
+                <p class="empty-state">No evidence examined yet.</p>
+              </div>
+            </div>
+          </section>
+
+          <section class="panel suspect-panel">
+            <div class="panel-heading">
+              <div>
+                <p class="section-kicker">Persons of interest</p>
+                <h3>Make an accusation</h3>
+              </div>
+            </div>
+            <div id="suspectButtons" class="suspect-grid"></div>
+          </section>
+        </div>
+
+        <section id="resultSection" class="result-card hidden" aria-live="polite">
+          <div id="resultIcon" class="result-icon"></div>
+          <div class="result-copy">
+            <p class="section-kicker">Case report</p>
+            <h3 id="resultTitle"></h3>
+            <p id="result"></p>
+          </div>
+          <button id="nextCaseBtn" class="primary-btn" type="button">Next case →</button>
+        </section>
+      </div>
+    </main>
+  </div>
+
+  <div id="sidebarOverlay" class="sidebar-overlay"></div>
+  <div id="nameModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="nameModalTitle">
+    <form id="nameForm" class="modal-card name-modal">
+      <p class="eyebrow">Welcome to the bureau</p>
+      <h2 id="nameModalTitle">What should we call you?</h2>
+      <p>Make yourself at home—your name will stay with you while you investigate.</p>
+      <label for="detectiveName">Detective name</label>
+      <input id="detectiveName" name="detectiveName" type="text" maxlength="24" autocomplete="name" placeholder="Enter your name" required>
+      <button class="primary-btn" type="submit">Enter the bureau →</button>
+    </form>
+  </div>
+  <div id="summaryModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="summaryTitle">
+    <section class="modal-card summary-modal">
+      <p class="eyebrow">Session analysis</p>
+      <div id="summaryIcon" class="summary-icon">★</div>
+      <h2 id="summaryTitle">Investigation complete</h2>
+      <p id="summaryMessage"></p>
+      <div class="summary-stats">
+        <div><span>Set score</span><strong id="summaryScore">0</strong></div>
+        <div><span>Correct</span><strong id="summaryCorrect">0</strong></div>
+        <div><span>Wrong</span><strong id="summaryWrong">0</strong></div>
+      </div>
+      <div id="summaryCases" class="summary-cases"></div>
+      <div class="summary-actions">
+        <button id="summaryAgainBtn" class="secondary-btn" type="button">Play another set</button>
+        <button id="summaryCloseBtn" class="primary-btn" type="button">View completed cases</button>
+        <button id="summaryHomeBtn" class="secondary-btn" type="button" title="End this set and return to the bureau">Return to bureau</button>
+      </div>
+    </section>
+  </div>
+  <div id="helpModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="helpTitle">
+    <section class="modal-card help-modal">
+      <button id="helpCloseBtn" class="modal-close" type="button" aria-label="Close guide">×</button>
+      <p class="eyebrow">Detective field guide</p>
+      <h2 id="helpTitle">How to play</h2>
+      <ol class="guide-steps">
+        <li><strong>Choose a set.</strong> Quick gives you up to 5 random new cases, Standard up to 10, and Campaign all remaining cases in random order.</li>
+        <li><strong>Examine the evidence.</strong> Select clues and compare their details with the story and suspects.</li>
+        <li><strong>Make your accusation carefully.</strong> You get one accusation per case. Once you choose, the case is closed, counts as attempted whether you are right or wrong, and clues are locked.</li>
+        <li><strong>Review your report.</strong> The report reveals the answer and how many points you earned or lost. Revealed answers stay marked as attempted and won’t repeat.</li>
+        <li><strong>Return home anytime.</strong> If you leave before making an accusation, the case stays unattempted and may appear in a later set; any clues you inspected in that visit reset. Making an accusation reveals the answer, counts as attempted whether right or wrong, and applies the normal score.</li>
+      </ol>
+      <h3>Scoring</h3>
+      <ul class="guide-rules">
+        <li>Correct accusation: Easy <strong>100</strong>, Medium <strong>200</strong>, Hard <strong>300</strong> base points.</li>
+        <li>Each clue you examine adds <strong>20 points on top of the base score</strong> if your accusation is correct. Example: Easy (100) + 3 clues (60) = <strong>160 points</strong>.</li>
+        <li>Incorrect accusation: <strong>−50 points</strong>. Career and set scores cannot fall below zero.</li>
+        <li>There is no timer and no penalty for examining clues. Clues can each be opened once. Cases you’ve attempted won’t appear in a later set.</li>
+        <li>Your case preview updates as you inspect clues, and the set score updates after each accusation. Career score and rank update when the full set ends.</li>
+      </ul>
+      <h3>Detective rank</h3>
+      <p class="rank-explainer">Your rank is based on your current career score and may change if points are deducted.</p>
+      <ul class="guide-rules rank-list">
+        <li>Rookie: 0–499</li>
+        <li>Field Agent: 500–1,499</li>
+        <li>Detective: 1,500–2,999</li>
+        <li>Senior Field Agent: 3,000–4,999</li>
+        <li>Lead Detective: 5,000–7,999</li>
+        <li>Senior Investigator: 8,000–11,999</li>
+        <li>Master Detective: 12,000+</li>
+      </ul>
+      <p class="rank-explainer"><strong>Fresh start:</strong> Clears your score and case progress. Your detective name stays, and new sets will use random cases.</p>
+      <button id="helpDoneBtn" class="primary-btn" type="button">Got it</button>
+    </section>
+  </div>
+  <div id="feedbackModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="feedbackTitle">
+    <section class="modal-card feedback-modal">
+      <div class="feedback-heading">
+        <div>
+          <p class="eyebrow">Help improve the bureau</p>
+          <h2 id="feedbackTitle">Share your feedback</h2>
+        </div>
+        <button id="feedbackCloseBtn" class="modal-close" type="button" aria-label="Close feedback">×</button>
+      </div>
+      <p class="feedback-note">The form opens in a new tab. Thank you for helping us improve the bureau.</p>
+      <a class="feedback-external-link" href="https://docs.google.com/forms/d/e/1FAIpQLScFY9XRXf5hiTvKLq0cbu_7RhWZ87B2cNbPmJYXfzJZRiVL1A/viewform?usp=dialog" target="_blank" rel="noopener noreferrer">Open Google feedback form ↗</a>
+    </section>
+  </div>
+  <footer>
     &copy; <span id="year"></span> Riya Kumari. All rights reserved.
   </footer>
-
-  <script>
-    // Automatically update the year
-    document.getElementById("year").textContent = new Date().getFullYear();
-  </script>
-
   <script src="game.js"></script>
 </body>
 </html>
