@@ -488,10 +488,10 @@ function observeDynamicText() {
 
 function stopReading() {
   if ("speechSynthesis" in window) window.speechSynthesis.cancel();
-  if (window.CSS?.highlights) window.CSS.highlights.delete("speech-word");
+  document.getElementById("speechWordMarker")?.classList.remove("visible");
   speechReading = false;
   speechUtterance = null;
-  document.querySelectorAll(".clue-read-btn, .suspect-read-btn, .result-read-btn").forEach((button) => {
+  document.querySelectorAll(".clue-option-read-btn, .clue-read-btn, .suspect-read-btn, .result-read-btn").forEach((button) => {
     button.setAttribute("aria-pressed", "false");
   });
   const button = document.getElementById("caseReadAloudBtn");
@@ -556,8 +556,31 @@ function findSpeechWordRange(textNodes, word, cursor) {
   return null;
 }
 
+function moveSpeechWordMarker(range) {
+  const rect = range.getBoundingClientRect();
+  if (!rect.width || !rect.height) return;
+
+  let marker = document.getElementById("speechWordMarker");
+  const isNewMarker = !marker;
+  if (!marker) {
+    marker = document.createElement("span");
+    marker.id = "speechWordMarker";
+    marker.className = "speech-word-marker";
+    marker.setAttribute("aria-hidden", "true");
+    document.body.appendChild(marker);
+  }
+  marker.style.width = `${rect.width}px`;
+  marker.style.height = `${rect.height}px`;
+  marker.style.transform = `translate3d(${rect.left}px, ${rect.top}px, 0)`;
+  if (isNewMarker) {
+    window.requestAnimationFrame(() => marker.classList.add("visible"));
+  } else {
+    marker.classList.add("visible");
+  }
+}
+
 function highlightSpokenWord(utterance, event, textNodes, cursor) {
-  if (!window.CSS?.highlights || typeof Highlight === "undefined") return;
+  if (event.name && event.name !== "word") return;
   const text = utterance.text;
   let start = Math.max(0, event.charIndex || 0);
   while (start < text.length && !isSpeechWordCharacter(text[start])) start += 1;
@@ -566,7 +589,7 @@ function highlightSpokenWord(utterance, event, textNodes, cursor) {
   if (end === start) return;
 
   const range = findSpeechWordRange(textNodes, text.slice(start, end), cursor);
-  if (range) window.CSS.highlights.set("speech-word", new Highlight(range));
+  if (range) moveSpeechWordMarker(range);
 }
 
 function startReading(text, button, isCase = false, highlightElements = []) {
@@ -1050,6 +1073,8 @@ function renderClues(gameCase, displayCase = getLocalizedCase(gameCase)) {
 
   gameCase.clues.forEach((clue, index) => {
     const displayClue = displayCase.clues[index] || clue;
+    const option = document.createElement("div");
+    option.className = "clue-option";
     const button = document.createElement("button");
     button.type = "button";
     button.className = "clue-btn";
@@ -1060,7 +1085,19 @@ function renderClues(gameCase, displayCase = getLocalizedCase(gameCase)) {
       button.disabled = true;
       button.classList.add("examined");
     }
-    clueButtons.appendChild(button);
+    const readButton = document.createElement("button");
+    readButton.type = "button";
+    readButton.className = "clue-option-read-btn";
+    localizeAttribute(readButton, "aria-label", "Read clue aloud");
+    localizeAttribute(readButton, "title", "Read clue aloud");
+    readButton.setAttribute("aria-pressed", "false");
+    readButton.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10v4h4l5 4V6l-5 4H4z"/><path d="M16 9a4 4 0 0 1 0 6"/><path d="M18.5 6.5a7.5 7.5 0 0 1 0 11"/></svg>';
+    readButton.onclick = (event) => {
+      event.stopPropagation();
+      readText(displayClue.name, readButton, [button]);
+    };
+    option.append(button, readButton);
+    clueButtons.appendChild(option);
   });
   gameCase.clues.forEach((clue, index) => {
     if (foundClues[clue.name]) appendFoundClue(displayCase.clues[index] || clue);

@@ -10,12 +10,23 @@
   --line: #ddd7c8;
 }
 
-::highlight(speech-word) {
-  color: var(--ink);
-  background-color: #f2d58d;
-  text-decoration: underline;
-  text-decoration-color: var(--gold);
+.speech-word-marker {
+  position: fixed;
+  z-index: 9999;
+  top: 0;
+  left: 0;
+  width: 0;
+  height: 0;
+  border-radius: 3px;
+  background: rgb(242 213 141 / 42%);
+  box-shadow: inset 0 -2px 0 var(--gold);
+  opacity: 0;
+  pointer-events: none;
+  transform: translate3d(-10000px, -10000px, 0);
+  transition: transform 50ms ease-out, width 50ms ease-out, height 50ms ease-out, opacity 60ms ease-out;
+  will-change: transform, width, height;
 }
+.speech-word-marker.visible { opacity: 1; }
 
 * { box-sizing: border-box; }
 
@@ -393,6 +404,7 @@ button { font: inherit; }
   gap: 7px;
   align-items: stretch;
 }
+.clue-option-read-btn,
 .suspect-read-btn,
 .result-read-btn {
   border: 1px solid var(--line);
@@ -401,12 +413,15 @@ button { font: inherit; }
   color: var(--ink);
   cursor: pointer;
 }
+.clue-option { display: grid; grid-template-columns: minmax(0, 1fr) 42px; gap: 7px; }
+.clue-option-read-btn { display: grid; place-items: center; width: 42px; min-height: 54px; }
 .suspect-read-btn {
   display: grid;
   place-items: center;
   width: 44px;
   min-height: 44px;
 }
+.clue-option-read-btn svg,
 .suspect-read-btn svg,
 .result-read-btn svg {
   width: 17px;
@@ -426,6 +441,7 @@ button { font: inherit; }
   font-size: 12px;
   font-weight: 700;
 }
+.clue-option-read-btn[aria-pressed="true"],
 .clue-read-btn[aria-pressed="true"],
 .suspect-read-btn[aria-pressed="true"],
 .result-read-btn[aria-pressed="true"] {
