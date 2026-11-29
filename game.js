@@ -262,6 +262,9 @@ let sidebarCollapseTimer = null;
 let selectedLanguage = "en";
 let speechUtterance = null;
 let speechReading = false;
+let speechText = "";
+let speechRequestId = 0;
+let speechPauseTimer = null;
 let speechVoices = [];
 if ("speechSynthesis" in window) {
   speechVoices = window.speechSynthesis.getVoices();
@@ -487,10 +490,14 @@ function observeDynamicText() {
 }
 
 function stopReading() {
+  speechRequestId += 1;
+  window.clearTimeout(speechPauseTimer);
+  speechPauseTimer = null;
   if ("speechSynthesis" in window) window.speechSynthesis.cancel();
   document.getElementById("speechWordMarker")?.classList.remove("visible");
   speechReading = false;
   speechUtterance = null;
+  speechText = "";
   document.querySelectorAll(".clue-option-read-btn, .clue-read-btn, .suspect-read-btn, .result-read-btn").forEach((button) => {
     button.setAttribute("aria-pressed", "false");
   });
@@ -511,6 +518,30 @@ function prepareSpeechText(text) {
     text = text.replace(/\s*[—–]\s*/g, ", ");
   }
   return text.replace(/\s+/g, " ").trim();
+}
+
+function prepareSpeechSegments(text) {
+  if (selectedLanguage !== "hi") {
+    const preparedText = prepareSpeechText(text);
+    return preparedText ? [{ text: preparedText, pauseAfterMs: 0 }] : [];
+  }
+
+  const expandedText = text.replace(/डॉ(?=\.|\s|$|[,!?।])\.?/g, "डॉक्टर");
+  const parts = expandedText.split(/([,，،;；:：.!?।॥]+)/u);
+  const segments = [];
+  for (let index = 0; index < parts.length; index += 2) {
+    const segmentText = prepareSpeechText(parts[index]);
+    const punctuation = parts[index + 1] || "";
+    if (segmentText) {
+      segments.push({
+        text: segmentText,
+        pauseAfterMs: /[,，،;；:：]/u.test(punctuation) ? 110 : punctuation ? 220 : 0,
+      });
+    } else if (punctuation && segments.length) {
+      segments[segments.length - 1].pauseAfterMs = /[,，،;；:：]/u.test(punctuation) ? 110 : 220;
+    }
+  }
+  return segments;
 }
 
 function findSpeechVoice(languagePrefix) {
@@ -592,15 +623,17 @@ function highlightSpokenWord(utterance, event, textNodes, cursor) {
   if (range) moveSpeechWordMarker(range);
 }
 
-function startReading(text, button, isCase = false, highlightElements = []) {
+function startReading(segments, button, isCase = false, highlightElements = []) {
   stopReading();
-  const utterance = new SpeechSynthesisUtterance(text);
+  if (!segments.length) return;
+
+  const requestId = speechRequestId;
+  const fullText = segments.map((segment) => segment.text).join(" ");
   const languagePrefix = selectedLanguage === "hi" ? "hi" : "en";
+  const voice = findSpeechVoice(languagePrefix);
   const textNodes = collectSpeechTextNodes(highlightElements);
   const highlightCursor = { nodeIndex: 0, offset: 0 };
-  utterance.lang = selectedLanguage === "hi" ? "hi-IN" : "en-US";
-  utterance.rate = 0.95;
-  speechUtterance = utterance;
+  speechText = fullText;
   speechReading = true;
 
   if (isCase && button) {
@@ -610,26 +643,45 @@ function startReading(text, button, isCase = false, highlightElements = []) {
     button.setAttribute("aria-pressed", "true");
   }
 
-  utterance.onend = () => {
-    if (speechUtterance === utterance) stopReading();
-  };
-  utterance.onboundary = (event) => {
-    if (speechUtterance === utterance) {
-      highlightSpokenWord(utterance, event, textNodes, highlightCursor);
-    }
-  };
-  utterance.onerror = (event) => {
-    if (speechUtterance !== utterance) return;
-    stopReading();
-    if (event.error !== "canceled" && event.error !== "interrupted") {
-      console.error("Speech synthesis failed:", event.error);
-      window.alert(getLocalizedText("Read-aloud failed. Check whether a voice is available for this language."));
-    }
+  const speakSegment = (index) => {
+    if (!speechReading || requestId !== speechRequestId) return;
+
+    const utterance = new SpeechSynthesisUtterance(segments[index].text);
+    utterance.lang = selectedLanguage === "hi" ? "hi-IN" : "en-US";
+    utterance.rate = selectedLanguage === "hi" ? 0.9 : 0.95;
+    if (voice) utterance.voice = voice;
+    speechUtterance = utterance;
+
+    utterance.onend = () => {
+      if (speechUtterance !== utterance) return;
+      if (index === segments.length - 1) {
+        stopReading();
+        return;
+      }
+
+      document.getElementById("speechWordMarker")?.classList.remove("visible");
+      speechPauseTimer = window.setTimeout(() => {
+        speechPauseTimer = null;
+        speakSegment(index + 1);
+      }, segments[index].pauseAfterMs);
+    };
+    utterance.onboundary = (event) => {
+      if (speechUtterance === utterance) {
+        highlightSpokenWord(utterance, event, textNodes, highlightCursor);
+      }
+    };
+    utterance.onerror = (event) => {
+      if (speechUtterance !== utterance) return;
+      stopReading();
+      if (event.error !== "canceled" && event.error !== "interrupted") {
+        console.error("Speech synthesis failed:", event.error);
+        window.alert(getLocalizedText("Read-aloud failed. Check whether a voice is available for this language."));
+      }
+    };
+    window.speechSynthesis.speak(utterance);
   };
 
-  const voice = findSpeechVoice(languagePrefix);
-  if (voice) utterance.voice = voice;
-  window.speechSynthesis.speak(utterance);
+  speakSegment(0);
 }
 
 function readCurrentCase() {
@@ -650,11 +702,11 @@ function readCurrentCase() {
   const clueText = clueElements
     .map((element) => element.innerText)
     .join(". ");
-  const text = prepareSpeechText([title, story, clueText].filter(Boolean).join(". "));
-  if (!text) return;
+  const segments = prepareSpeechSegments([title, story, clueText].filter(Boolean).join(". "));
+  if (!segments.length) return;
 
   const button = document.getElementById("caseReadAloudBtn");
-  startReading(text, button, true, [titleElement, storyElement, ...clueElements]);
+  startReading(segments, button, true, [titleElement, storyElement, ...clueElements]);
 }
 
 function readText(text, button, highlightElements = []) {
@@ -663,13 +715,15 @@ function readText(text, button, highlightElements = []) {
     return;
   }
 
-  text = prepareSpeechText(text);
-  if (speechReading && speechUtterance?.text === text) {
+  const segments = prepareSpeechSegments(text);
+  const fullText = segments.map((segment) => segment.text).join(" ");
+  if (!fullText) return;
+  if (speechReading && speechText === fullText) {
     stopReading();
     return;
   }
 
-  startReading(text, button, false, highlightElements);
+  startReading(segments, button, false, highlightElements);
 }
 
 async function loadCases() {
