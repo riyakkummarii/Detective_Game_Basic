@@ -16,7 +16,7 @@ This is a story-driven detective mystery game with **70 cases** of varying diffi
 
 ## Features
 - 70 detailed cases with richer backstories and interconnected clues
-- Add or edit cases in `cases.json`; no game-script changes are required
+- Add or edit the English cases in `translations/cases-en.json`; no game-script changes are required
 - Evidence locker and persistent evidence log
 - Interactive suspects and clear case reports
 - Difficulty-based and efficiency-based scoring
@@ -27,12 +27,12 @@ This is a story-driven detective mystery game with **70 cases** of varying diffi
 - Share feedback and Fresh Start controls in the top bar, with compact touch-friendly mobile buttons
 - Home navigation from active cases, case review, and session results
 - Responsive desktop and mobile layout
-- English/Hindi language selector with reviewed Hindi interface text and translations for all 70 case files in `translations/hi.json`
+- English/Hindi language selector with reviewed Hindi interface text in `translations/interface-hi.json` and case translations for all 70 files in `translations/cases-hi.json`
 - Browser text-to-speech read-aloud control for the open case
 - Quick and Standard sets select random, unplayed cases without repeats
 - Fresh-start option clears score and case statuses; subsequent sets remain randomized
 
-For local preview, serve this folder over HTTP (for example, with VS Code Live Server or `python3 -m http.server 8000`) and open `http://localhost:8000`. Opening `index.html` directly as a `file://` URL can prevent browsers from loading the Hindi JSON file.
+For local preview, serve this folder over HTTP (for example, with VS Code Live Server or `python3 -m http.server 8000`) and open `http://localhost:8000`. Opening `index.html` directly as a `file://` URL can prevent browsers from loading the case data and Hindi translation files.
 
 ---
 
@@ -40,10 +40,11 @@ For local preview, serve this folder over HTTP (for example, with VS Code Live S
 
 ### Local Hosting
 1. Clone or download the repository.  
-2. Ensure these files are in the same folder:  
-   - `index.html`  
-   - `style.css`  
-   - `game.js`  
+2. Keep the project folders in place:  
+   - `index.html` and `game.js`  
+   - `styles/style.css`  
+   - `translations/cases-en.json`, `translations/cases-hi.json`, and `translations/interface-hi.json`  
+   - `images/` and `share/`  
 3. Open `index.html` in your web browser to start the game.  
 
 ### GitHub Pages Hosting

@@ -266,6 +266,7 @@ let speechText = "";
 let speechRequestId = 0;
 let speechPauseTimer = null;
 let speechVoices = [];
+const APP_BASE_URL = new URL("./", document.currentScript.src);
 if ("speechSynthesis" in window) {
   speechVoices = window.speechSynthesis.getVoices();
   window.speechSynthesis.addEventListener("voiceschanged", () => {
@@ -274,7 +275,6 @@ if ("speechSynthesis" in window) {
 }
 
 const STORAGE_KEY = "detectiveDeskProgressV2";
-const LANGUAGE_KEY = "detectiveDeskLanguage";
 let hindiLocale = { text: {}, templates: {}, attributes: {}, ranks: {} };
 let hindiLocaleLoadError = null;
 const originalTextNodes = new WeakMap();
@@ -284,16 +284,23 @@ let translationTimer = null;
 
 async function loadHindiLocale() {
   try {
-    const response = await fetch("translations/hi.json", { cache: "no-store" });
-    if (!response.ok) throw new Error(`Could not load translations/hi.json (${response.status})`);
-    const locale = await response.json();
+    const [localeResponse, casesResponse] = await Promise.all([
+      fetch("translations/interface-hi.json", { cache: "no-store" }),
+      fetch("translations/cases-hi.json", { cache: "no-store" })
+    ]);
+    if (!localeResponse.ok) throw new Error(`Could not load translations/interface-hi.json (${localeResponse.status})`);
+    if (!casesResponse.ok) throw new Error(`Could not load translations/cases-hi.json (${casesResponse.status})`);
+    const [locale, cases] = await Promise.all([localeResponse.json(), casesResponse.json()]);
     if (!locale.notice || !locale.pageTitle || !locale.text || !locale.templates || !locale.ranks || !locale.attributes) {
-      throw new Error("translations/hi.json is missing required sections");
+      throw new Error("translations/interface-hi.json is missing required sections");
     }
-    hindiLocale = { ...locale, cases: locale.cases || {} };
+    if (!cases || typeof cases !== "object" || Array.isArray(cases) || !Object.keys(cases).length) {
+      throw new Error("translations/cases-hi.json contains no translated cases");
+    }
+    hindiLocale = { ...locale, cases };
   } catch (error) {
     hindiLocaleLoadError = error;
-    console.error("Could not load the reviewed Hindi translations:", error);
+    console.error("Could not load the reviewed Hindi translations and cases:", error);
   }
 }
 
@@ -340,6 +347,16 @@ function getLocalizedCase(gameCase) {
   };
 }
 
+function updateLanguageShareUrl(language) {
+  if (window.location.protocol === "file:") return;
+  const sharePath = language === "hi" ? "share/hindi.html" : "index.html?lang=en";
+  const shareUrl = new URL(sharePath, APP_BASE_URL);
+  shareUrl.hash = window.location.hash;
+  if (shareUrl.href !== window.location.href) {
+    window.history.replaceState(window.history.state, "", `${shareUrl.pathname}${shareUrl.search}${shareUrl.hash}`);
+  }
+}
+
 function localizeAttribute(element, attribute, source) {
   let attributes = originalAttributes.get(element);
   if (!attributes) {
@@ -372,9 +389,7 @@ function translateAttributes(root) {
 
 function setLanguagePreference(language) {
   selectedLanguage = language === "hi" ? "hi" : "en";
-  try {
-    localStorage.setItem(LANGUAGE_KEY, selectedLanguage);
-  } catch (_) {}
+  updateLanguageShareUrl(selectedLanguage);
   document.documentElement.lang = selectedLanguage;
   document.title = selectedLanguage === "hi" ? hindiLocale.pageTitle || "Detective Mystery Game" : "Detective Mystery Game";
   const translationNotice = document.getElementById("translationNotice");
@@ -388,7 +403,7 @@ function setLanguagePreference(language) {
     if (showTranslationError) {
       translationNotice.textContent = window.location.protocol === "file:"
         ? "यह पेज सीधे फ़ाइल से खुला है। हिंदी अनुवाद लोड करने के लिए VS Code Live Server या किसी HTTP/HTTPS सर्वर से खोलें।"
-        : "हिंदी अनुवाद फ़ाइल लोड नहीं हुई। जाँचें कि translations/hi.json सर्वर पर मौजूद है, फिर पेज रीफ़्रेश करें।"
+        : "हिंदी अनुवाद फ़ाइलें लोड नहीं हुईं। जाँचें कि translations/interface-hi.json और translations/cases-hi.json सर्वर पर मौजूद हैं, फिर पेज रीफ़्रेश करें।"
     }
   } else {
     restoreEnglish();
@@ -728,11 +743,11 @@ function readText(text, button, highlightElements = []) {
 
 async function loadCases() {
   try {
-    const response = await fetch("cases.json", { cache: "no-store" });
-    if (!response.ok) throw new Error(`Could not load cases.json (${response.status})`);
+    const response = await fetch("translations/cases-en.json", { cache: "no-store" });
+    if (!response.ok) throw new Error(`Could not load translations/cases-en.json (${response.status})`);
     const jsonCases = await response.json();
     if (!Array.isArray(jsonCases) || jsonCases.length === 0) {
-      throw new Error("cases.json contains no cases");
+      throw new Error("translations/cases-en.json contains no cases");
     }
     cases = jsonCases;
   } catch (error) {
@@ -772,11 +787,8 @@ async function initGame() {
   await loadCases();
   await loadHindiLocale();
   activeIndices = cases.map((_, index) => index);
-  try {
-    selectedLanguage = localStorage.getItem(LANGUAGE_KEY) === "hi" ? "hi" : "en";
-  } catch (_) {
-    selectedLanguage = "en";
-  }
+  const requestedLanguage = new URLSearchParams(window.location.search).get("lang")?.toLowerCase();
+  selectedLanguage = requestedLanguage === "hi" ? "hi" : "en";
   const languageSelect = document.getElementById("languageSelect");
   languageSelect.onchange = () => setLanguagePreference(languageSelect.value);
   observeDynamicText();
