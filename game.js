@@ -1386,6 +1386,9 @@ function appendFoundClue(displayClue) {
   const detail = document.createElement("span");
   detail.className = "found-clue-detail";
   detail.textContent = displayClue.detail;
+  const copy = document.createElement("div");
+  copy.className = "found-clue-copy";
+  copy.append(name, document.createElement("br"), detail);
   const readButton = document.createElement("button");
   readButton.type = "button";
   readButton.className = "clue-read-btn";
@@ -1397,7 +1400,7 @@ function appendFoundClue(displayClue) {
     const text = `${name.textContent}. ${detail.textContent}`;
     readText(text, readButton, [name, detail]);
   };
-  entry.append(name, document.createElement("br"), detail, readButton);
+  entry.append(copy, readButton);
   document.getElementById("foundClues").appendChild(entry);
 }
 
