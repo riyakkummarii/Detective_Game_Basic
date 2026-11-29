@@ -966,6 +966,117 @@ function toggleSound() {
   if (soundEnabled) playCaseSound();
 }
 
+async function createSessionShareCard({ correct, wrong, resultCount, playUrl }) {
+  const canvas = document.createElement("canvas");
+  canvas.width = 1200;
+  canvas.height = 630;
+  const context = canvas.getContext("2d");
+  if (!context) throw new Error("Could not create a canvas for the results card");
+
+  const colors = {
+    ink: "#172033",
+    muted: "#596171",
+    gold: "#b28a43",
+    paper: "#f4f1e7",
+    white: "#fffdf7",
+    border: "#ded7c9",
+  };
+  const font = selectedLanguage === "hi"
+    ? '"Noto Sans Devanagari", "Kohinoor Devanagari", sans-serif'
+    : '-apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+  const drawText = (text, x, y, maxWidth, size, weight, color, minimumSize = 14) => {
+    let fittedSize = size;
+    context.font = `${weight} ${fittedSize}px ${font}`;
+    while (context.measureText(text).width > maxWidth && fittedSize > minimumSize) {
+      fittedSize -= 2;
+      context.font = `${weight} ${fittedSize}px ${font}`;
+    }
+    context.fillStyle = color;
+    context.fillText(text, x, y, maxWidth);
+  };
+  const drawRoundedRect = (x, y, width, height, radius, fill, stroke = null) => {
+    context.beginPath();
+    context.moveTo(x + radius, y);
+    context.lineTo(x + width - radius, y);
+    context.quadraticCurveTo(x + width, y, x + width, y + radius);
+    context.lineTo(x + width, y + height - radius);
+    context.quadraticCurveTo(x + width, y + height, x + width - radius, y + height);
+    context.lineTo(x + radius, y + height);
+    context.quadraticCurveTo(x, y + height, x, y + height - radius);
+    context.lineTo(x, y + radius);
+    context.quadraticCurveTo(x, y, x + radius, y);
+    context.closePath();
+    context.fillStyle = fill;
+    context.fill();
+    if (stroke) {
+      context.strokeStyle = stroke;
+      context.lineWidth = 2;
+      context.stroke();
+    }
+  };
+
+  context.fillStyle = colors.ink;
+  context.fillRect(0, 0, canvas.width, canvas.height);
+  drawRoundedRect(28, 28, 1144, 574, 26, colors.paper);
+  drawRoundedRect(70, 61, 70, 70, 35, colors.ink);
+  context.beginPath();
+  context.arc(101, 91, 17, 0, Math.PI * 2);
+  context.strokeStyle = "#d1ad68";
+  context.lineWidth = 5;
+  context.stroke();
+  context.beginPath();
+  context.moveTo(114, 105);
+  context.lineTo(129, 120);
+  context.strokeStyle = "#d1ad68";
+  context.lineWidth = 6;
+  context.lineCap = "round";
+  context.stroke();
+
+  context.textBaseline = "alphabetic";
+  drawText(getLocalizedText("Case Bureau").toUpperCase(), 165, 88, 470, 21, 700, colors.gold);
+  drawText(getLocalizedText("Detective Desk"), 165, 133, 650, 42, 700, colors.ink, 28);
+  drawRoundedRect(890, 72, 240, 46, 23, colors.white, colors.border);
+  context.font = `700 20px ${font}`;
+  context.fillStyle = colors.muted;
+  context.textAlign = "center";
+  context.fillText(getLocalizedText("Case report"), 1010, 102, 210);
+  context.textAlign = "left";
+  context.beginPath();
+  context.moveTo(70, 166);
+  context.lineTo(1130, 166);
+  context.strokeStyle = colors.border;
+  context.lineWidth = 2;
+  context.stroke();
+
+  drawRoundedRect(70, 196, 420, 256, 18, colors.ink);
+  drawText(getLocalizedText("Set score").toUpperCase(), 104, 242, 350, 24, 700, "#e5d3ab", 18);
+  drawText(String(sessionScore), 104, 356, 350, 108, 700, colors.white, 58);
+  drawText(getLocalizedText("points").toUpperCase(), 106, 402, 340, 22, 600, "#e5d3ab", 17);
+  if (detectiveName) drawText(`${getLocalizedText("Detective")}: ${detectiveName}`, 106, 435, 340, 19, 500, colors.white, 14);
+
+  drawRoundedRect(516, 196, 614, 256, 18, colors.white, colors.border);
+  drawText(getLocalizedText("Cases solved"), 554, 242, 220, 25, 600, colors.muted, 18);
+  drawText(`${correct}/${resultCount}`, 554, 306, 220, 56, 700, colors.ink, 34);
+  drawText(getLocalizedText("Wrong"), 824, 242, 230, 25, 600, colors.muted, 18);
+  drawText(String(wrong), 824, 306, 230, 56, 700, "#9a4e47", 34);
+  context.beginPath();
+  context.moveTo(554, 333);
+  context.lineTo(1092, 333);
+  context.strokeStyle = colors.border;
+  context.lineWidth = 2;
+  context.stroke();
+  drawText(`${getLocalizedText("Detective rank")}: ${document.getElementById("rankName").textContent}`, 554, 376, 520, 22, 600, colors.ink, 16);
+  drawText(`${getLocalizedText("Career score")}: ${totalScore}`, 554, 414, 520, 22, 600, colors.muted, 16);
+
+  drawText(getLocalizedText("Can you beat my score? Join the investigation!"), 78, 505, 1040, 27, 700, colors.ink, 18);
+  drawText(playUrl, 78, 548, 1040, 20, 600, "#8c6b31", 14);
+  drawText(getLocalizedText("70 cases · clues · deductions"), 78, 577, 1040, 17, 600, colors.muted, 13);
+
+  const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/png"));
+  if (!blob) throw new Error("Could not encode the results card image");
+  return new File([blob], "detective-desk-results.png", { type: "image/png" });
+}
+
 async function shareSessionResults() {
   const results = activeIndices.map((index) => caseResults[index]).filter(Boolean);
   const correct = results.filter((result) => result.correct).length;
@@ -992,12 +1103,26 @@ async function shareSessionResults() {
   };
 
   if (navigator.share) {
+    if (navigator.canShare) {
+      try {
+        const shareCard = await createSessionShareCard({
+          correct,
+          wrong,
+          resultCount: results.length,
+          playUrl,
+        });
+        if (navigator.canShare({ files: [shareCard] })) shareData.files = [shareCard];
+      } catch (error) {
+        console.warn("Could not prepare the results card; sharing text instead:", error);
+      }
+    }
+
     try {
       await navigator.share(shareData);
       return;
     } catch (error) {
       if (error.name === "AbortError") return;
-      console.error("Could not share session results:", error);
+      console.warn("Could not share the results card; falling back to text:", error);
     }
   }
 
