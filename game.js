@@ -966,7 +966,7 @@ function toggleSound() {
   if (soundEnabled) playCaseSound();
 }
 
-async function createSessionShareCard({ correct, wrong, resultCount, playUrl }) {
+async function createSessionShareCard({ correct, wrong, pointsEarned, wrongPenalties, resultCount, totalCaseCount, playUrl }) {
   const canvas = document.createElement("canvas");
   canvas.width = 1200;
   canvas.height = 630;
@@ -1048,25 +1048,27 @@ async function createSessionShareCard({ correct, wrong, resultCount, playUrl }) 
   context.lineWidth = 2;
   context.stroke();
 
-  drawRoundedRect(70, 196, 420, 256, 18, colors.ink);
+  drawRoundedRect(70, 196, 420, 270, 18, colors.ink);
   drawText(getLocalizedText("Set score").toUpperCase(), 104, 242, 350, 24, 700, "#e5d3ab", 18);
   drawText(String(sessionScore), 104, 356, 350, 108, 700, colors.white, 58);
   drawText(getLocalizedText("points").toUpperCase(), 106, 402, 340, 22, 600, "#e5d3ab", 17);
   if (detectiveName) drawText(`${getLocalizedText("Detective")}: ${detectiveName}`, 106, 435, 340, 19, 500, colors.white, 14);
 
-  drawRoundedRect(516, 196, 614, 256, 18, colors.white, colors.border);
-  drawText(getLocalizedText("Cases solved"), 554, 242, 220, 25, 600, colors.muted, 18);
+  drawRoundedRect(516, 196, 614, 270, 18, colors.white, colors.border);
+  drawText(getLocalizedText("Solved correctly"), 554, 242, 220, 25, 600, colors.muted, 18);
   drawText(`${correct}/${resultCount}`, 554, 306, 220, 56, 700, colors.ink, 34);
   drawText(getLocalizedText("Wrong"), 824, 242, 230, 25, 600, colors.muted, 18);
   drawText(String(wrong), 824, 306, 230, 56, 700, "#9a4e47", 34);
   context.beginPath();
-  context.moveTo(554, 333);
-  context.lineTo(1092, 333);
+  context.moveTo(554, 329);
+  context.lineTo(1092, 329);
   context.strokeStyle = colors.border;
   context.lineWidth = 2;
   context.stroke();
-  drawText(`${getLocalizedText("Detective rank")}: ${document.getElementById("rankName").textContent}`, 554, 376, 520, 22, 600, colors.ink, 16);
-  drawText(`${getLocalizedText("Career score")}: ${totalScore}`, 554, 414, 520, 22, 600, colors.muted, 16);
+  drawText(`${getLocalizedText("Cases completed")}: ${resultCount}/${totalCaseCount}`, 554, 360, 540, 20, 700, colors.ink, 15);
+  drawText(`${getLocalizedText("Detective rank")}: ${document.getElementById("rankName").textContent}`, 554, 393, 520, 20, 600, colors.ink, 15);
+  drawText(`${getLocalizedText("Career score")}: ${totalScore}`, 554, 424, 520, 19, 600, colors.muted, 14);
+  drawText(`${getLocalizedText("Points earned")} +${pointsEarned} · ${getLocalizedText("Wrong-answer penalties")} −${wrongPenalties}`, 554, 454, 540, 17, 600, colors.muted, 12);
 
   drawText(getLocalizedText("Can you beat my score? Join the investigation!"), 78, 505, 1040, 27, 700, colors.ink, 18);
   drawText(playUrl, 78, 548, 1040, 20, 600, "#8c6b31", 14);
@@ -1081,6 +1083,8 @@ async function shareSessionResults() {
   const results = activeIndices.map((index) => caseResults[index]).filter(Boolean);
   const correct = results.filter((result) => result.correct).length;
   const wrong = results.length - correct;
+  const pointsEarned = results.reduce((sum, result) => sum + Math.max(0, Number(result.points) || 0), 0);
+  const wrongPenalties = results.reduce((sum, result) => sum + Math.max(0, -(Number(result.points) || 0)), 0);
   const playUrl = new URL(selectedLanguage === "hi" ? "share/hindi.html" : "index.html", APP_BASE_URL).href;
   const lines = [
     `🕵️‍♀️ ${getLocalizedText("Detective Desk")}`,
@@ -1089,7 +1093,10 @@ async function shareSessionResults() {
     "",
     detectiveName ? `👤 ${getLocalizedText("Detective")}: ${detectiveName}` : "",
     `⭐ ${getLocalizedText("Set score")}: ${sessionScore}`,
-    `✅ ${getLocalizedText("Cases solved")}: ${correct}/${results.length}`,
+    `📈 ${getLocalizedText("Points earned")}: +${pointsEarned}`,
+    `📉 ${getLocalizedText("Wrong-answer penalties")}: −${wrongPenalties}`,
+    `✅ ${getLocalizedText("Solved correctly")}: ${correct}/${results.length}`,
+    `📁 ${getLocalizedText("Cases completed")}: ${results.length}/${activeIndices.length}`,
     `❌ ${getLocalizedText("Wrong")}: ${wrong}`,
     `🏅 ${getLocalizedText("Detective rank")}: ${document.getElementById("rankName").textContent}`,
     `🌟 ${getLocalizedText("Career score")}: ${totalScore}`,
@@ -1108,7 +1115,10 @@ async function shareSessionResults() {
         const shareCard = await createSessionShareCard({
           correct,
           wrong,
+          pointsEarned,
+          wrongPenalties,
           resultCount: results.length,
+          totalCaseCount: activeIndices.length,
           playUrl,
         });
         if (navigator.canShare({ files: [shareCard] })) shareData.files = [shareCard];
