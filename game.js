@@ -972,13 +972,19 @@ async function shareSessionResults() {
   const wrong = results.length - correct;
   const playUrl = new URL(selectedLanguage === "hi" ? "share/hindi.html" : "index.html", APP_BASE_URL).href;
   const lines = [
-    getLocalizedText("My Detective Desk results"),
-    detectiveName ? `${getLocalizedText("Detective")}: ${detectiveName}` : "",
-    `${getLocalizedText("Set score")}: ${sessionScore}`,
-    `${getLocalizedText("Correct")}: ${correct}/${results.length} · ${getLocalizedText("Wrong")}: ${wrong}`,
-    `${getLocalizedText("Detective rank")}: ${document.getElementById("rankName").textContent}`,
-    `${getLocalizedText("Career score")}: ${totalScore}`,
-    `${getLocalizedText("Play Detective Desk")}: ${playUrl}`,
+    `🕵️‍♀️ ${getLocalizedText("Detective Desk")}`,
+    "━━━━━━━━━━━━━━━━━━",
+    `📋 ${getLocalizedText("Case report")}`,
+    "",
+    detectiveName ? `👤 ${getLocalizedText("Detective")}: ${detectiveName}` : "",
+    `⭐ ${getLocalizedText("Set score")}: ${sessionScore}`,
+    `✅ ${getLocalizedText("Cases solved")}: ${correct}/${results.length}`,
+    `❌ ${getLocalizedText("Wrong")}: ${wrong}`,
+    `🏅 ${getLocalizedText("Detective rank")}: ${document.getElementById("rankName").textContent}`,
+    `🌟 ${getLocalizedText("Career score")}: ${totalScore}`,
+    "",
+    `🔎 ${getLocalizedText("Can you beat my score? Join the investigation!")}`,
+    `▶️ ${getLocalizedText("Play Detective Desk")}: ${playUrl}`,
   ].filter(Boolean);
   const shareData = {
     title: getLocalizedText("Detective Desk — Session results"),
