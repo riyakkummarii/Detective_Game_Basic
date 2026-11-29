@@ -262,7 +262,13 @@ let sidebarCollapseTimer = null;
 let selectedLanguage = "en";
 let speechUtterance = null;
 let speechReading = false;
-let speechRequestId = 0;
+let speechVoices = [];
+if ("speechSynthesis" in window) {
+  speechVoices = window.speechSynthesis.getVoices();
+  window.speechSynthesis.addEventListener("voiceschanged", () => {
+    speechVoices = window.speechSynthesis.getVoices();
+  });
+}
 
 const STORAGE_KEY = "detectiveDeskProgressV2";
 const LANGUAGE_KEY = "detectiveDeskLanguage";
@@ -481,7 +487,6 @@ function observeDynamicText() {
 }
 
 function stopReading() {
-  speechRequestId += 1;
   if ("speechSynthesis" in window) window.speechSynthesis.cancel();
   speechReading = false;
   speechUtterance = null;
@@ -496,47 +501,26 @@ function stopReading() {
 }
 
 function prepareSpeechText(text) {
-  return text
+  text = text
     .replace(/डॉ(?=\.|\s|$|[,!?।])\.?/g, "डॉक्टर")
-    .replace(/[→←]/g, "")
-    .replace(/\s*[—–]\s*/g, selectedLanguage === "hi" ? " " : ", ")
-    .replace(/[.,،;:!?।॥]/g, selectedLanguage === "hi" ? " " : "$&")
-    .replace(/\s+/g, " ")
-    .trim();
+    .replace(/[→←]/g, " ");
+  if (selectedLanguage === "hi") {
+    text = text.replace(/\p{P}/gu, " ");
+  } else {
+    text = text.replace(/\s*[—–]\s*/g, ", ");
+  }
+  return text.replace(/\s+/g, " ").trim();
 }
 
 function findSpeechVoice(languagePrefix) {
-  return window.speechSynthesis.getVoices().find((voice) =>
+  const voices = [...speechVoices, ...window.speechSynthesis.getVoices()];
+  return voices.find((voice) =>
     voice.lang?.toLowerCase().replace("_", "-").startsWith(languagePrefix)
   ) || null;
 }
 
-function waitForSpeechVoice(languagePrefix) {
-  const synth = window.speechSynthesis;
-  const availableVoice = findSpeechVoice(languagePrefix);
-  if (availableVoice) return Promise.resolve(availableVoice);
-
-  return new Promise((resolve) => {
-    let timeoutId;
-    const finish = (voice) => {
-      window.clearTimeout(timeoutId);
-      synth.removeEventListener("voiceschanged", checkForVoice);
-      resolve(voice);
-    };
-    const checkForVoice = () => {
-      const voice = findSpeechVoice(languagePrefix);
-      if (voice) finish(voice);
-    };
-
-    synth.addEventListener("voiceschanged", checkForVoice);
-    timeoutId = window.setTimeout(() => finish(findSpeechVoice(languagePrefix)), 1500);
-    checkForVoice();
-  });
-}
-
-async function startReading(text, button, isCase = false) {
+function startReading(text, button, isCase = false) {
   stopReading();
-  const requestId = speechRequestId;
   const utterance = new SpeechSynthesisUtterance(text);
   const languagePrefix = selectedLanguage === "hi" ? "hi" : "en";
   utterance.lang = selectedLanguage === "hi" ? "hi-IN" : "en-US";
@@ -563,8 +547,7 @@ async function startReading(text, button, isCase = false) {
     }
   };
 
-  const voice = await waitForSpeechVoice(languagePrefix);
-  if (requestId !== speechRequestId || speechUtterance !== utterance) return;
+  const voice = findSpeechVoice(languagePrefix);
   if (voice) utterance.voice = voice;
   window.speechSynthesis.speak(utterance);
 }
