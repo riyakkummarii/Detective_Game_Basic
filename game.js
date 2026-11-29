@@ -262,6 +262,7 @@ let sidebarCollapseTimer = null;
 let selectedLanguage = "en";
 let speechUtterance = null;
 let speechReading = false;
+let speechRequestId = 0;
 
 const STORAGE_KEY = "detectiveDeskProgressV2";
 const LANGUAGE_KEY = "detectiveDeskLanguage";
@@ -480,6 +481,7 @@ function observeDynamicText() {
 }
 
 function stopReading() {
+  speechRequestId += 1;
   if ("speechSynthesis" in window) window.speechSynthesis.cancel();
   speechReading = false;
   speechUtterance = null;
@@ -503,6 +505,70 @@ function prepareSpeechText(text) {
     .trim();
 }
 
+function findSpeechVoice(languagePrefix) {
+  return window.speechSynthesis.getVoices().find((voice) =>
+    voice.lang?.toLowerCase().replace("_", "-").startsWith(languagePrefix)
+  ) || null;
+}
+
+function waitForSpeechVoice(languagePrefix) {
+  const synth = window.speechSynthesis;
+  const availableVoice = findSpeechVoice(languagePrefix);
+  if (availableVoice) return Promise.resolve(availableVoice);
+
+  return new Promise((resolve) => {
+    let timeoutId;
+    const finish = (voice) => {
+      window.clearTimeout(timeoutId);
+      synth.removeEventListener("voiceschanged", checkForVoice);
+      resolve(voice);
+    };
+    const checkForVoice = () => {
+      const voice = findSpeechVoice(languagePrefix);
+      if (voice) finish(voice);
+    };
+
+    synth.addEventListener("voiceschanged", checkForVoice);
+    timeoutId = window.setTimeout(() => finish(findSpeechVoice(languagePrefix)), 1500);
+    checkForVoice();
+  });
+}
+
+async function startReading(text, button, isCase = false) {
+  stopReading();
+  const requestId = speechRequestId;
+  const utterance = new SpeechSynthesisUtterance(text);
+  const languagePrefix = selectedLanguage === "hi" ? "hi" : "en";
+  utterance.lang = selectedLanguage === "hi" ? "hi-IN" : "en-US";
+  utterance.rate = 0.95;
+  speechUtterance = utterance;
+  speechReading = true;
+
+  if (isCase && button) {
+    button.setAttribute("aria-pressed", "true");
+    localizeAttribute(button, "title", "Stop reading");
+  } else if (button) {
+    button.setAttribute("aria-pressed", "true");
+  }
+
+  utterance.onend = () => {
+    if (speechUtterance === utterance) stopReading();
+  };
+  utterance.onerror = (event) => {
+    if (speechUtterance !== utterance) return;
+    stopReading();
+    if (event.error !== "canceled" && event.error !== "interrupted") {
+      console.error("Speech synthesis failed:", event.error);
+      window.alert(getLocalizedText("Read-aloud failed. Check whether a voice is available for this language."));
+    }
+  };
+
+  const voice = await waitForSpeechVoice(languagePrefix);
+  if (requestId !== speechRequestId || speechUtterance !== utterance) return;
+  if (voice) utterance.voice = voice;
+  window.speechSynthesis.speak(utterance);
+}
+
 function readCurrentCase() {
   if (!("speechSynthesis" in window)) {
     window.alert(getLocalizedText("Read-aloud is not available in this browser."));
@@ -521,23 +587,8 @@ function readCurrentCase() {
   const text = prepareSpeechText([title, story, clueText].filter(Boolean).join(". "));
   if (!text) return;
 
-  window.speechSynthesis.cancel();
-  speechUtterance = new SpeechSynthesisUtterance(text);
-  const languagePrefix = selectedLanguage === "hi" ? "hi" : "en";
-  const voices = window.speechSynthesis.getVoices();
-  const voice = voices.find((item) => item.lang?.toLowerCase().replace("_", "-").startsWith(languagePrefix));
-  if (voice) speechUtterance.voice = voice;
-  speechUtterance.lang = selectedLanguage === "hi" ? "hi-IN" : "en-US";
-  speechUtterance.rate = 0.95;
-  speechUtterance.onend = stopReading;
-  speechUtterance.onerror = stopReading;
-  speechReading = true;
   const button = document.getElementById("caseReadAloudBtn");
-  if (button) {
-    button.setAttribute("aria-pressed", "true");
-    localizeAttribute(button, "title", "Stop reading");
-  }
-  window.speechSynthesis.speak(speechUtterance);
+  startReading(text, button, true);
 }
 
 function readText(text, button) {
@@ -552,20 +603,7 @@ function readText(text, button) {
     return;
   }
 
-  stopReading();
-  window.speechSynthesis.cancel();
-  speechUtterance = new SpeechSynthesisUtterance(prepareSpeechText(text));
-  const languagePrefix = selectedLanguage === "hi" ? "hi" : "en";
-  const voices = window.speechSynthesis.getVoices();
-  const voice = voices.find((item) => item.lang?.toLowerCase().replace("_", "-").startsWith(languagePrefix));
-  if (voice) speechUtterance.voice = voice;
-  speechUtterance.lang = selectedLanguage === "hi" ? "hi-IN" : "en-US";
-  speechUtterance.rate = 0.95;
-  speechUtterance.onend = stopReading;
-  speechUtterance.onerror = stopReading;
-  speechReading = true;
-  if (button) button.setAttribute("aria-pressed", "true");
-  window.speechSynthesis.speak(speechUtterance);
+  startReading(text, button);
 }
 
 async function loadCases() {
