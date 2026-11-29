@@ -27,8 +27,12 @@ This is a story-driven detective mystery game with **70 cases** of varying diffi
 - Share feedback and Fresh Start controls in the top bar, with compact touch-friendly mobile buttons
 - Home navigation from active cases, case review, and session results
 - Responsive desktop and mobile layout
+- English/Hindi language selector with reviewed Hindi interface text and translations for all 70 case files in `translations/hi.json`
+- Browser text-to-speech read-aloud control for the open case
 - Quick and Standard sets select random, unplayed cases without repeats
 - Fresh-start option clears score and case statuses; subsequent sets remain randomized
+
+For local preview, serve this folder over HTTP (for example, with VS Code Live Server or `python3 -m http.server 8000`) and open `http://localhost:8000`. Opening `index.html` directly as a `file://` URL can prevent browsers from loading the Hindi JSON file.
 
 ---
 

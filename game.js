@@ -259,8 +259,314 @@ let detectiveName = "";
 let pendingSessionSize = 5;
 let caseFilter = "all";
 let sidebarCollapseTimer = null;
+let selectedLanguage = "en";
+let speechUtterance = null;
+let speechReading = false;
 
 const STORAGE_KEY = "detectiveDeskProgressV2";
+const LANGUAGE_KEY = "detectiveDeskLanguage";
+let hindiLocale = { text: {}, templates: {}, attributes: {}, ranks: {} };
+let hindiLocaleLoadError = null;
+const originalTextNodes = new WeakMap();
+const originalAttributes = new WeakMap();
+let translationObserver = null;
+let translationTimer = null;
+
+async function loadHindiLocale() {
+  try {
+    const response = await fetch("translations/hi.json", { cache: "no-store" });
+    if (!response.ok) throw new Error(`Could not load translations/hi.json (${response.status})`);
+    const locale = await response.json();
+    if (!locale.notice || !locale.pageTitle || !locale.text || !locale.templates || !locale.ranks || !locale.attributes) {
+      throw new Error("translations/hi.json is missing required sections");
+    }
+    hindiLocale = { ...locale, cases: locale.cases || {} };
+  } catch (error) {
+    hindiLocaleLoadError = error;
+    console.error("Could not load the reviewed Hindi translations:", error);
+  }
+}
+
+function getHindiText(source) {
+  const direct = hindiLocale.text[source];
+  if (direct) return direct;
+  for (const [template, translation] of Object.entries(hindiLocale.templates)) {
+    const variables = [];
+    const pattern = template.split(/(\{\w+\})/g).map((part) => {
+      const variable = part.match(/^\{(\w+)\}$/);
+      if (variable) {
+        variables.push(variable[1]);
+        return "(.+?)";
+      }
+      return part.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    }).join("");
+    if (!variables.length) continue;
+    const match = source.match(new RegExp(`^${pattern}$`));
+    if (!match) continue;
+    return variables.reduce(
+      (result, variable, index) => result.replaceAll(`{${variable}}`, match[index + 1]),
+      translation
+    );
+  }
+  return null;
+}
+
+function getLocalizedText(source) {
+  return selectedLanguage === "hi" ? getHindiText(source) || source : source;
+}
+
+function getLocalizedCase(gameCase) {
+  const translation = selectedLanguage === "hi" ? hindiLocale.cases?.[gameCase.title] : null;
+  if (!translation) return gameCase;
+  return {
+    ...gameCase,
+    ...translation,
+    difficulty: gameCase.difficulty,
+    suspects: gameCase.suspects.map((suspect, index) => translation.suspects?.[index] || suspect),
+    clues: gameCase.clues.map((clue, index) => ({
+      ...clue,
+      ...translation.clues?.[index]
+    }))
+  };
+}
+
+function localizeAttribute(element, attribute, source) {
+  let attributes = originalAttributes.get(element);
+  if (!attributes) {
+    attributes = new Map();
+    originalAttributes.set(element, attributes);
+  }
+  const translation = selectedLanguage === "hi"
+    ? hindiLocale.attributes[attribute]?.[source] || getHindiText(source) || source
+    : source;
+  attributes.set(attribute, { source, translation });
+  element.setAttribute(attribute, translation);
+}
+
+function translateAttributes(root) {
+  const elements = [];
+  if (root.nodeType === Node.ELEMENT_NODE) {
+    elements.push(root, ...root.querySelectorAll("*"));
+  }
+  for (const element of elements) {
+    if (element.closest(".notranslate, [translate='no']")) continue;
+    for (const attribute of ["aria-label", "title", "placeholder"]) {
+      const current = element.getAttribute(attribute);
+      if (!current) continue;
+      const previous = originalAttributes.get(element)?.get(attribute);
+      const source = previous && current === previous.translation ? previous.source : current;
+      localizeAttribute(element, attribute, source);
+    }
+  }
+}
+
+function setLanguagePreference(language) {
+  selectedLanguage = language === "hi" ? "hi" : "en";
+  try {
+    localStorage.setItem(LANGUAGE_KEY, selectedLanguage);
+  } catch (_) {}
+  document.documentElement.lang = selectedLanguage;
+  document.title = selectedLanguage === "hi" ? hindiLocale.pageTitle || "Detective Mystery Game" : "Detective Mystery Game";
+  const translationNotice = document.getElementById("translationNotice");
+  const showTranslationError = selectedLanguage === "hi" && Boolean(hindiLocaleLoadError);
+  translationNotice.classList.toggle("hidden", !showTranslationError);
+  document.getElementById("languageSelect").value = selectedLanguage;
+  translateAttributes(document.body);
+  updateRankLanguage();
+  if (selectedLanguage === "hi") {
+    translatePage();
+    if (showTranslationError) {
+      translationNotice.textContent = window.location.protocol === "file:"
+        ? "यह पेज सीधे फ़ाइल से खुला है। हिंदी अनुवाद लोड करने के लिए VS Code Live Server या किसी HTTP/HTTPS सर्वर से खोलें।"
+        : "हिंदी अनुवाद फ़ाइल लोड नहीं हुई। जाँचें कि translations/hi.json सर्वर पर मौजूद है, फिर पेज रीफ़्रेश करें।"
+    }
+  } else {
+    restoreEnglish();
+  }
+  if (currentCaseIndex >= 0 && !document.getElementById("caseView").classList.contains("hidden")) {
+    openCase(currentCaseIndex, { preserveClueProgress: true, quiet: true });
+  } else {
+    renderCaseList();
+  }
+}
+
+function getTranslatableTextNodes(root) {
+  if (root.nodeType === Node.TEXT_NODE) {
+    const parent = root.parentElement;
+    return parent && !parent.closest("script, style, svg, #languageSelect, .notranslate, [translate='no']")
+      ? [root]
+      : [];
+  }
+  const nodes = [];
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
+    acceptNode(node) {
+      if (!node.nodeValue.trim()) return NodeFilter.FILTER_REJECT;
+      const parent = node.parentElement;
+      if (!parent || parent.closest("script, style, svg, #languageSelect, .notranslate, [translate='no']")) {
+        return NodeFilter.FILTER_REJECT;
+      }
+      return NodeFilter.FILTER_ACCEPT;
+    }
+  });
+  while (walker.nextNode()) nodes.push(walker.currentNode);
+  return nodes;
+}
+
+function preserveTextWhitespace(original, translated) {
+  const leading = original.match(/^\s*/)[0];
+  const trailing = original.match(/\s*$/)[0];
+  return `${leading}${translated.trim()}${trailing}`;
+}
+
+function translatePage(root = document.body) {
+  const nodes = getTranslatableTextNodes(root);
+  for (const node of nodes) {
+    if (!originalTextNodes.has(node)) originalTextNodes.set(node, node.nodeValue);
+    const original = originalTextNodes.get(node);
+    const source = original.trim();
+    const translation = selectedLanguage === "hi" ? getHindiText(source) : null;
+    node.nodeValue = preserveTextWhitespace(original, translation || source);
+  }
+  translateAttributes(root);
+}
+
+function restoreEnglish() {
+  for (const node of getTranslatableTextNodes(document.body)) {
+    if (originalTextNodes.has(node)) node.nodeValue = originalTextNodes.get(node);
+  }
+  translateAttributes(document.body);
+}
+
+function updateWelcomeGreeting() {
+  const greeting = document.getElementById("welcomeGreeting");
+  const name = document.getElementById("detectiveGreeting");
+  if (detectiveName) {
+    greeting.textContent = "Welcome, Detective ";
+    name.textContent = `${detectiveName}.`;
+  } else {
+    greeting.textContent = "Every detail matters.";
+    name.textContent = "";
+  }
+  if (selectedLanguage === "hi") translatePage(greeting);
+}
+
+function updateRankLanguage() {
+  const rankName = document.getElementById("rankName");
+  if (rankName?.dataset.rankKey) {
+    const rank = rankName.dataset.rankKey;
+    rankName.textContent = selectedLanguage === "hi" ? (hindiLocale.ranks?.[rank] || rank) : rank;
+  }
+  document.querySelectorAll("[data-rank-label]").forEach((label) => {
+    const rank = label.dataset.rankLabel;
+    label.textContent = selectedLanguage === "hi" ? (hindiLocale.ranks?.[rank] || rank) : rank;
+  });
+}
+
+function observeDynamicText() {
+  translationObserver?.disconnect();
+  translationObserver = new MutationObserver((mutations) => {
+    if (selectedLanguage !== "hi") return;
+    const addedNodes = mutations.flatMap((mutation) => [...mutation.addedNodes])
+      .filter((node) => node.nodeType === Node.ELEMENT_NODE || node.nodeType === Node.TEXT_NODE);
+    if (!addedNodes.length) return;
+    window.clearTimeout(translationTimer);
+    translationTimer = window.setTimeout(() => {
+      addedNodes.forEach((node) => {
+        if (node.isConnected) translatePage(node);
+      });
+    }, 60);
+  });
+  translationObserver.observe(document.body, { childList: true, subtree: true });
+}
+
+function stopReading() {
+  if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+  speechReading = false;
+  speechUtterance = null;
+  document.querySelectorAll(".clue-read-btn, .suspect-read-btn, .result-read-btn").forEach((button) => {
+    button.setAttribute("aria-pressed", "false");
+  });
+  const button = document.getElementById("caseReadAloudBtn");
+  if (button) {
+    button.setAttribute("aria-pressed", "false");
+    localizeAttribute(button, "title", "Read this case aloud");
+  }
+}
+
+function prepareSpeechText(text) {
+  return text
+    .replace(/डॉ(?=\.|\s|$|[,!?।])\.?/g, "डॉक्टर")
+    .replace(/[→←]/g, "")
+    .replace(/\s*[—–]\s*/g, selectedLanguage === "hi" ? " " : ", ")
+    .replace(/\./g, selectedLanguage === "hi" ? " " : ".")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function readCurrentCase() {
+  if (!("speechSynthesis" in window)) {
+    window.alert(getLocalizedText("Read-aloud is not available in this browser."));
+    return;
+  }
+  if (speechReading) {
+    stopReading();
+    return;
+  }
+
+  const title = document.getElementById("caseTitle")?.innerText || "";
+  const story = document.getElementById("storyText")?.innerText || "";
+  const clueText = [...document.querySelectorAll(".found-clue")]
+    .map((element) => element.innerText)
+    .join(". ");
+  const text = prepareSpeechText([title, story, clueText].filter(Boolean).join(". "));
+  if (!text) return;
+
+  window.speechSynthesis.cancel();
+  speechUtterance = new SpeechSynthesisUtterance(text);
+  const languagePrefix = selectedLanguage === "hi" ? "hi" : "en";
+  const voices = window.speechSynthesis.getVoices();
+  const voice = voices.find((item) => item.lang?.toLowerCase().replace("_", "-").startsWith(languagePrefix));
+  if (voice) speechUtterance.voice = voice;
+  speechUtterance.lang = selectedLanguage === "hi" ? "hi-IN" : "en-US";
+  speechUtterance.rate = 0.95;
+  speechUtterance.onend = stopReading;
+  speechUtterance.onerror = stopReading;
+  speechReading = true;
+  const button = document.getElementById("caseReadAloudBtn");
+  if (button) {
+    button.setAttribute("aria-pressed", "true");
+    localizeAttribute(button, "title", "Stop reading");
+  }
+  window.speechSynthesis.speak(speechUtterance);
+}
+
+function readText(text, button) {
+  if (!("speechSynthesis" in window)) {
+    window.alert(getLocalizedText("Read-aloud is not available in this browser."));
+    return;
+  }
+
+  text = prepareSpeechText(text);
+  if (speechReading && speechUtterance?.text === text) {
+    stopReading();
+    return;
+  }
+
+  stopReading();
+  window.speechSynthesis.cancel();
+  speechUtterance = new SpeechSynthesisUtterance(prepareSpeechText(text));
+  const languagePrefix = selectedLanguage === "hi" ? "hi" : "en";
+  const voices = window.speechSynthesis.getVoices();
+  const voice = voices.find((item) => item.lang?.toLowerCase().replace("_", "-").startsWith(languagePrefix));
+  if (voice) speechUtterance.voice = voice;
+  speechUtterance.lang = selectedLanguage === "hi" ? "hi-IN" : "en-US";
+  speechUtterance.rate = 0.95;
+  speechUtterance.onend = stopReading;
+  speechUtterance.onerror = stopReading;
+  speechReading = true;
+  if (button) button.setAttribute("aria-pressed", "true");
+  window.speechSynthesis.speak(speechUtterance);
+}
 
 async function loadCases() {
   try {
@@ -306,14 +612,24 @@ function saveProgress() {
 async function initGame() {
   loadProgress();
   await loadCases();
+  await loadHindiLocale();
   activeIndices = cases.map((_, index) => index);
+  try {
+    selectedLanguage = localStorage.getItem(LANGUAGE_KEY) === "hi" ? "hi" : "en";
+  } catch (_) {
+    selectedLanguage = "en";
+  }
+  const languageSelect = document.getElementById("languageSelect");
+  languageSelect.onchange = () => setLanguagePreference(languageSelect.value);
+  observeDynamicText();
+  setLanguagePreference(selectedLanguage);
   detectiveName = sessionStorage.getItem("detectiveName") || "";
   if (detectiveName) {
     document.getElementById("nameModal").classList.add("hidden");
-    document.querySelector(".welcome-card h2").textContent = `Welcome, Detective ${detectiveName}.`;
   } else {
     document.getElementById("detectiveName").focus();
   }
+  updateWelcomeGreeting();
   document.getElementById("nameForm").onsubmit = (event) => {
     event.preventDefault();
     const input = document.getElementById("detectiveName");
@@ -321,7 +637,7 @@ async function initGame() {
     if (!detectiveName) return;
     sessionStorage.setItem("detectiveName", detectiveName);
     document.getElementById("nameModal").classList.add("hidden");
-    document.querySelector(".welcome-card h2").textContent = `Welcome, Detective ${detectiveName}.`;
+    updateWelcomeGreeting();
   };
   document.getElementById("summaryAgainBtn").onclick = () => {
     document.getElementById("summaryModal").classList.add("hidden");
@@ -369,8 +685,8 @@ async function initGame() {
   document.getElementById("year").textContent = new Date().getFullYear();
   const soundButton = document.getElementById("soundBtn");
   soundButton.classList.toggle("muted", !soundEnabled);
-  soundButton.setAttribute("aria-label", soundEnabled ? "Mute sound" : "Enable sound");
-  soundButton.title = soundEnabled ? "Mute sound" : "Enable sound";
+  localizeAttribute(soundButton, "aria-label", soundEnabled ? "Mute sound" : "Enable sound");
+  localizeAttribute(soundButton, "title", soundEnabled ? "Mute sound" : "Enable sound");
   renderCaseList();
   updateScoreboard();
   renderWelcomeState();
@@ -405,6 +721,7 @@ async function initGame() {
   document.getElementById("sidebarOverlay").onclick = toggleMobileMenu;
   document.getElementById("resetBtn").onclick = resetProgress;
   document.getElementById("soundBtn").onclick = toggleSound;
+  document.getElementById("caseReadAloudBtn").onclick = readCurrentCase;
   document.getElementById("caseFilter").addEventListener("change", (event) => {
     caseFilter = event.target.value;
     renderCaseList();
@@ -470,8 +787,8 @@ function toggleSound() {
   soundEnabled = !soundEnabled;
   const button = document.getElementById("soundBtn");
   button.classList.toggle("muted", !soundEnabled);
-  button.setAttribute("aria-label", soundEnabled ? "Mute sound" : "Enable sound");
-  button.title = soundEnabled ? "Mute sound" : "Enable sound";
+  localizeAttribute(button, "aria-label", soundEnabled ? "Mute sound" : "Enable sound");
+  localizeAttribute(button, "title", soundEnabled ? "Mute sound" : "Enable sound");
   saveProgress();
   if (soundEnabled) playCaseSound();
 }
@@ -579,15 +896,16 @@ function renderCaseList() {
     return;
   }
   visibleIndices.forEach((index) => {
-    const gameCase = cases[index];
+    const gameCase = getLocalizedCase(cases[index]);
     const result = caseResults[index];
     const stateLabel = !result ? "Unplayed" : (result.correct ? "Solved correctly" : "Solved incorrectly");
+    const localizedStateLabel = getLocalizedText(stateLabel);
     const button = document.createElement("button");
     button.type = "button";
     button.className = "case-nav-item";
     button.classList.toggle("active", index === currentCaseIndex);
-    button.setAttribute("aria-label", `${gameCase.title} — ${stateLabel}`);
-    button.title = `${gameCase.title} — ${stateLabel}`;
+    button.setAttribute("aria-label", `${gameCase.title} — ${localizedStateLabel}`);
+    button.title = `${gameCase.title} — ${localizedStateLabel}`;
     button.innerHTML = `
       <span class="case-nav-number">${String(index + 1).padStart(2, "0")}</span>
       <span class="case-nav-title">${gameCase.title}</span>
@@ -598,64 +916,85 @@ function renderCaseList() {
   });
 }
 
-function openCase(index) {
+function openCase(index, options = {}) {
   if (!Number.isInteger(index) || index < 0 || index >= cases.length) {
     console.warn("Cannot open invalid case:", index);
     return;
   }
-  playCaseSound();
+  const { preserveClueProgress = false, quiet = false } = options;
+  const previousClues = foundClues;
+  stopReading();
+  if (!quiet) playCaseSound();
   currentCaseIndex = index;
   const gameCase = cases[index];
-  foundClues = {};
+  const displayCase = getLocalizedCase(gameCase);
+  foundClues = preserveClueProgress ? previousClues : {};
 
   const saved = caseResults[index];
   caseFinished = Boolean(saved);
 
   document.getElementById("welcomeView").classList.add("hidden");
   document.getElementById("caseView").classList.remove("hidden");
-  document.getElementById("caseNumber").textContent = `CASE ${String(index + 1).padStart(2, "0")}`;
-  document.getElementById("caseTitle").textContent = gameCase.title;
-  document.getElementById("storyText").textContent = gameCase.description;
+  document.getElementById("caseNumber").textContent =
+    getLocalizedText(`CASE ${String(index + 1).padStart(2, "0")}`);
+  document.getElementById("caseTitle").textContent = displayCase.title;
+  document.getElementById("storyText").textContent = displayCase.description;
 
   const difficulty = document.getElementById("caseDifficulty");
-  difficulty.textContent = gameCase.difficulty;
+  difficulty.textContent = getLocalizedText(gameCase.difficulty);
   difficulty.className = `difficulty ${gameCase.difficulty.toLowerCase()}`;
-  document.getElementById("caseStatus").textContent = saved ? (saved.correct ? "Solved" : "Closed") : "Open";
+  document.getElementById("caseStatus").textContent = getLocalizedText(
+    saved ? (saved.correct ? "Solved" : "Closed") : "Open"
+  );
   document.getElementById("caseStatus").className = `status ${saved ? (saved.correct ? "solved" : "failed") : ""}`;
 
   const position = activeIndices.indexOf(index);
   document.getElementById("previousBtn").disabled = position <= 0;
   document.getElementById("nextBtn").disabled = position === activeIndices.length - 1;
 
-  renderClues(gameCase);
-  renderSuspects(gameCase);
+  renderClues(gameCase, displayCase);
+  renderSuspects(gameCase, displayCase);
   renderResult(saved);
   updateCaseScore(saved);
   renderCaseList();
   closeMobileMenu();
-  window.scrollTo({ top: 0, behavior: "smooth" });
+  if (!quiet) window.scrollTo({ top: 0, behavior: "smooth" });
 }
 
-function renderClues(gameCase) {
+function renderClues(gameCase, displayCase = getLocalizedCase(gameCase)) {
   const clueButtons = document.getElementById("clueButtons");
   const foundDiv = document.getElementById("foundClues");
   clueButtons.innerHTML = "";
-  foundDiv.innerHTML = '<p class="empty-state">No evidence examined yet.</p>';
-  document.getElementById("evidenceCount").textContent = `0 / ${gameCase.clues.length} examined`;
+  foundDiv.innerHTML = "";
 
-  gameCase.clues.forEach((clue) => {
+  gameCase.clues.forEach((clue, index) => {
+    const displayClue = displayCase.clues[index] || clue;
     const button = document.createElement("button");
     button.type = "button";
     button.className = "clue-btn";
-    button.textContent = clue.name;
+    button.textContent = displayClue.name;
     button.title = "Inspect this clue. It adds 20 bonus points if your accusation is correct.";
-    button.onclick = () => revealClue(clue, button);
-    if (caseFinished) button.disabled = true;
+    button.onclick = () => revealClue(clue, button, displayClue);
+    if (caseFinished || foundClues[clue.name]) {
+      button.disabled = true;
+      button.classList.add("examined");
+    }
     clueButtons.appendChild(button);
   });
+  gameCase.clues.forEach((clue, index) => {
+    if (foundClues[clue.name]) appendFoundClue(displayCase.clues[index] || clue);
+  });
+  if (!Object.keys(foundClues).length) {
+    const emptyState = document.createElement("p");
+    emptyState.className = "empty-state";
+    emptyState.textContent = getLocalizedText("No evidence examined yet.");
+    foundDiv.appendChild(emptyState);
+  }
+  document.getElementById("evidenceCount").textContent =
+    getLocalizedText(`${Object.keys(foundClues).length} / ${gameCase.clues.length} examined`);
 }
 
-function revealClue(clue, button) {
+function revealClue(clue, button, displayClue = clue) {
   if (caseFinished || foundClues[clue.name]) return;
   playClueSound();
   foundClues[clue.name] = clue.detail;
@@ -664,29 +1003,64 @@ function revealClue(clue, button) {
 
   const foundDiv = document.getElementById("foundClues");
   if (Object.keys(foundClues).length === 1) foundDiv.innerHTML = "";
-  const entry = document.createElement("p");
-  entry.className = "found-clue";
-  entry.innerHTML = `<strong>${clue.name}</strong><br>${clue.detail}`;
-  foundDiv.appendChild(entry);
+  appendFoundClue(displayClue);
 
   const count = Object.keys(foundClues).length;
   document.getElementById("evidenceCount").textContent =
-    `${count} / ${cases[currentCaseIndex].clues.length} examined`;
+    getLocalizedText(`${count} / ${cases[currentCaseIndex].clues.length} examined`);
   updateCaseScore();
 }
 
-function renderSuspects(gameCase) {
+function appendFoundClue(displayClue) {
+  const entry = document.createElement("div");
+  entry.className = "found-clue";
+  const name = document.createElement("strong");
+  name.textContent = displayClue.name;
+  const detail = document.createElement("span");
+  detail.className = "found-clue-detail";
+  detail.textContent = displayClue.detail;
+  const readButton = document.createElement("button");
+  readButton.type = "button";
+  readButton.className = "clue-read-btn";
+  localizeAttribute(readButton, "aria-label", `Read ${displayClue.name} clue aloud`);
+  localizeAttribute(readButton, "title", "Read clue aloud");
+  readButton.setAttribute("aria-pressed", "false");
+  readButton.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10v4h4l5 4V6l-5 4H4z"/><path d="M16 9a4 4 0 0 1 0 6"/><path d="M18.5 6.5a7.5 7.5 0 0 1 0 11"/></svg>';
+  readButton.onclick = () => {
+    const text = `${name.textContent}. ${detail.textContent}`;
+    readText(text, readButton);
+  };
+  entry.append(name, document.createElement("br"), detail, readButton);
+  document.getElementById("foundClues").appendChild(entry);
+}
+
+function renderSuspects(gameCase, displayCase = getLocalizedCase(gameCase)) {
   const suspectButtons = document.getElementById("suspectButtons");
   suspectButtons.innerHTML = "";
-  gameCase.suspects.forEach((suspect) => {
+  gameCase.suspects.forEach((suspect, index) => {
+    const displaySuspect = displayCase.suspects[index] || suspect;
+    const row = document.createElement("div");
+    row.className = "suspect-option";
     const button = document.createElement("button");
     button.type = "button";
     button.className = "suspect-btn";
-    button.textContent = suspect;
+    button.textContent = displaySuspect;
     button.title = "Make your one accusation for this case. A wrong accusation costs 50 points.";
     button.onclick = () => accuseSuspect(suspect);
     if (caseFinished) button.disabled = true;
-    suspectButtons.appendChild(button);
+    const readButton = document.createElement("button");
+    readButton.type = "button";
+    readButton.className = "suspect-read-btn";
+    localizeAttribute(readButton, "aria-label", `Read ${displaySuspect} aloud`);
+    localizeAttribute(readButton, "title", "Read suspect aloud");
+    readButton.setAttribute("aria-pressed", "false");
+    readButton.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10v4h4l5 4V6l-5 4H4z"/><path d="M16 9a4 4 0 0 1 0 6"/><path d="M18.5 6.5a7.5 7.5 0 0 1 0 11"/></svg>';
+    readButton.onclick = (event) => {
+      event.stopPropagation();
+      readText(button.innerText, readButton);
+    };
+    row.append(button, readButton);
+    suspectButtons.appendChild(row);
   });
 }
 
@@ -739,7 +1113,7 @@ function sessionComplete() {
 function showSessionSummary() {
   const results = activeIndices.map((index) => ({
     index,
-    title: cases[index].title,
+    title: getLocalizedCase(cases[index]).title,
     ...caseResults[index]
   }));
   const correct = results.filter((result) => result.correct).length;
@@ -747,17 +1121,24 @@ function showSessionSummary() {
   const allCorrect = results.length > 0 && correct === results.length;
   const allWrong = results.length > 0 && wrong === results.length;
   const completedSetScore = sessionScore;
-  const name = detectiveName ? `, ${detectiveName}` : "";
   const completedAllCases = allCasesAttempted();
 
-  document.getElementById("summaryTitle").textContent =
+  const summaryTitle =
     completedAllCases
-      ? `Every case file is closed${name}!`
+      ? "Every case file is closed!"
       : allCorrect
-      ? `Brilliant work${name}!`
+      ? "Brilliant work!"
       : allWrong
-        ? `Keep investigating${name}`
-        : `Good effort${name}!`;
+        ? "Keep investigating"
+        : "Good effort!";
+  const summaryTitleElement = document.getElementById("summaryTitle");
+  summaryTitleElement.replaceChildren(document.createTextNode(summaryTitle));
+  if (detectiveName) {
+    const nameElement = document.createElement("span");
+    nameElement.className = "notranslate";
+    nameElement.textContent = `, ${detectiveName}`;
+    summaryTitleElement.append(nameElement);
+  }
   document.getElementById("summaryMessage").textContent =
     completedAllCases
       ? (correct === cases.length
@@ -789,30 +1170,46 @@ function renderResult(saved) {
   const section = document.getElementById("resultSection");
   if (!saved) {
     section.className = "result-card hidden";
+    document.getElementById("resultReadBtn").classList.add("hidden");
     return;
   }
 
-  const gameCase = cases[currentCaseIndex];
+  const gameCase = getLocalizedCase(cases[currentCaseIndex]);
   section.className = `result-card ${saved.correct ? "correct" : "wrong"}`;
   section.classList.remove("hidden");
   document.getElementById("resultIcon").textContent = saved.correct ? "✓" : "×";
-  document.getElementById("resultTitle").textContent = saved.correct
-    ? "Case solved"
-    : "Incorrect accusation";
-  document.getElementById("result").innerHTML = `
-    <strong>${saved.correct ? "The evidence points to" : "The real culprit is"} ${gameCase.culprit}.</strong>
-    ${gameCase.reason}<br>
-    <em>${saved.correct
-      ? `You earned ${saved.points} points (${saved.basePoints ?? basePointsFor(gameCase.difficulty)} base + ${saved.clueBonus ?? saved.clueCount * 20} clue bonus; ${saved.clueCount} clues examined).`
-      : `You lost 50 points. ${gameCase.insight}`}</em>
-  `;
+  document.getElementById("resultTitle").textContent =
+    getLocalizedText(saved.correct ? "Case solved" : "Incorrect accusation");
+  const culpritSentence = getLocalizedText(
+    `${saved.correct ? "The evidence points to" : "The real culprit is"} ${gameCase.culprit}.`
+  );
+  const resultDetails = saved.correct
+    ? getLocalizedText(
+      `You earned ${saved.points} points (${saved.basePoints ?? basePointsFor(gameCase.difficulty)} base + ${saved.clueBonus ?? saved.clueCount * 20} clue bonus; ${saved.clueCount} clues examined).`
+    )
+    : getLocalizedText(`You lost 50 points. ${gameCase.insight}`);
+  const resultContent = document.getElementById("result");
+  const culpritLine = document.createElement("strong");
+  culpritLine.textContent = culpritSentence;
+  const reason = document.createTextNode(` ${gameCase.reason}`);
+  const details = document.createElement("em");
+  details.textContent = resultDetails;
+  resultContent.replaceChildren(culpritLine, reason, document.createElement("br"), details);
+  const resultReadButton = document.getElementById("resultReadBtn");
+  resultReadButton.classList.remove("hidden");
+  resultReadButton.onclick = () => {
+    const title = document.getElementById("resultTitle").innerText;
+    const answer = document.getElementById("result").innerText;
+    readText(`${title}. ${answer}`, resultReadButton);
+  };
   const nextCaseButton = document.getElementById("nextCaseBtn");
-  nextCaseButton.textContent = sessionComplete()
+  const nextCaseLabel = sessionComplete()
     ? "View session analysis →"
     : (nextUnresolvedIndex() === currentCaseIndex ? "Review next case →" : "Next unresolved case →");
-  nextCaseButton.title = sessionComplete()
+  nextCaseButton.textContent = getLocalizedText(nextCaseLabel);
+  nextCaseButton.title = getLocalizedText(sessionComplete()
     ? "See your set score and case results"
-    : "Continue to the next unresolved case";
+    : "Continue to the next unresolved case");
 }
 
 function basePointsFor(difficulty) {
@@ -831,17 +1228,17 @@ function updateCaseScore(result = null) {
   const breakdown = document.getElementById("caseScoreBreakdown");
 
   if (result) {
-    label.textContent = result.correct ? "Earned this case" : "Case result";
-    total.textContent = result.correct ? `+${result.points} pts` : "−50 pts";
-    breakdown.textContent = result.correct
+    label.textContent = getLocalizedText(result.correct ? "Earned this case" : "Case result");
+    total.textContent = getLocalizedText(result.correct ? `+${result.points} pts` : "−50 pts");
+    breakdown.textContent = getLocalizedText(result.correct
       ? `Base ${result.basePoints ?? basePoints} · Clue bonus +${result.clueBonus ?? result.clueCount * 20}`
-      : "Wrong accusation";
+      : "Wrong accusation");
     return;
   }
 
-  label.textContent = "If correct";
-  total.textContent = `${basePoints + clueBonus} pts`;
-  breakdown.textContent = `Base ${basePoints} · Clue bonus +${clueBonus}`;
+  label.textContent = getLocalizedText("If correct");
+  total.textContent = getLocalizedText(`${basePoints + clueBonus} pts`);
+  breakdown.textContent = getLocalizedText(`Base ${basePoints} · Clue bonus +${clueBonus}`);
 }
 
 function updateScoreboard() {
@@ -858,7 +1255,8 @@ function updateScoreboard() {
   else if (displayedScore >= 3000) rank = "Senior Field Agent";
   else if (displayedScore >= 1500) rank = "Detective";
   else if (displayedScore >= 500) rank = "Field Agent";
-  document.getElementById("rankName").textContent = rank;
+  document.getElementById("rankName").dataset.rankKey = rank;
+  updateRankLanguage();
 }
 
 function updateSessionScore() {
@@ -900,8 +1298,9 @@ function setDesktopSidebarState(collapsed) {
   const collapseButton = document.getElementById("sidebarCollapseBtn");
   const expandButton = document.getElementById("sidebarExpandBtn");
   collapseButton.setAttribute("aria-expanded", String(!collapsed));
-  collapseButton.setAttribute("aria-label", collapsed ? "Case sidebar collapsed" : "Collapse case sidebar");
-  collapseButton.title = collapsed ? "Case sidebar collapsed" : "Collapse case sidebar";
+  const label = collapsed ? "Case sidebar collapsed" : "Collapse case sidebar";
+  localizeAttribute(collapseButton, "aria-label", label);
+  localizeAttribute(collapseButton, "title", label);
   expandButton.setAttribute("aria-expanded", String(collapsed));
 }
 
@@ -909,18 +1308,21 @@ function setSidebarToggleState(expanded) {
   const button = document.getElementById("menuBtn");
   const label = expanded ? "Close case menu" : "Open case menu";
   button.setAttribute("aria-expanded", String(expanded));
-  button.setAttribute("aria-label", label);
-  button.title = label;
+  localizeAttribute(button, "aria-label", label);
+  localizeAttribute(button, "title", label);
   const closeButton = document.getElementById("sidebarCollapseBtn");
   closeButton.setAttribute("aria-expanded", String(expanded));
-  closeButton.setAttribute("aria-label", "Close case menu");
-  closeButton.title = "Close case menu";
+  localizeAttribute(closeButton, "aria-label", "Close case menu");
+  localizeAttribute(closeButton, "title", "Close case menu");
 }
 
 function returnHome() {
+  stopReading();
   const caseView = document.getElementById("caseView");
   if (!caseView.classList.contains("hidden") && currentCaseIndex >= 0 && !caseFinished) {
-    if (!window.confirm("End this set and return home? You haven’t made an accusation, so this case can appear again in a future set. Cases with revealed answers won’t repeat; your clue progress will reset.")) return;
+    const confirmation =
+      "End this set and return home? You haven’t made an accusation, so this case can appear again in a future set. Cases with revealed answers won’t repeat; your clue progress will reset.";
+    if (!window.confirm(getLocalizedText(confirmation))) return;
   }
 
   sessionActive = false;
@@ -944,7 +1346,10 @@ function closeMobileMenu() {
 }
 
 function resetProgress() {
-  if (!window.confirm("Start a fresh session? This clears your career score and all case progress. Your detective name will stay, and future sets will use random cases.")) return;
+  const confirmation =
+    "Start a fresh session? This clears your career score and all case progress. Your detective name will stay, and future sets will use random cases.";
+  if (!window.confirm(getLocalizedText(confirmation))) return;
+  stopReading();
   localStorage.removeItem(STORAGE_KEY);
   totalScore = 0;
   sessionScore = 0;

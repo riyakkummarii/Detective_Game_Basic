@@ -79,6 +79,10 @@
         <button id="homeBtn" class="home-btn" type="button" aria-label="Return to bureau home" title="Return to bureau home">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 10.5 12 3.75l8.5 6.75M5.5 9.25v11h13v-11M9.5 20.25v-6.5h5v6.5"/></svg>
         </button>
+        <select id="languageSelect" class="language-select" aria-label="Choose language" title="Choose language">
+          <option value="en">English</option>
+          <option value="hi">हिन्दी</option>
+        </select>
         <button id="helpBtn" class="help-btn" type="button" aria-label="How to play" title="Instructions, scoring, and detective ranks">
           <svg class="top-action-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6.5c-2-1.6-4.5-2-8-1.5v13c3.5-.5 6-.1 8 1.5m0-13c2-1.6 4.5-2 8-1.5v13c-3.5-.5-6-.1-8 1.5m0-13v13"/><path d="M6.5 8.5c1.4-.1 2.7.1 3.8.7m7.2-.7c-1.4-.1-2.7.1-3.8.7"/></svg>
           <span class="top-action-label">How to play</span>
@@ -97,18 +101,20 @@
         </button>
         <div class="rank-block">
           <span>Detective rank</span>
-          <strong id="rankName">Rookie</strong>
+          <strong id="rankName" class="notranslate">Rookie</strong>
         </div>
         <div class="score-block">
           <span>Career score</span>
-          <strong id="totalScore">0</strong>
+          <strong id="totalScore" class="notranslate">0</strong>
         </div>
       </header>
-
+      <div id="translationNotice" class="translation-notice hidden" role="status">
+        Reviewed Hindi translations are available for the interface and all 70 case files.
+      </div>
       <div id="welcomeView" class="welcome-view">
         <div class="welcome-card">
           <p class="eyebrow">Bureau briefing</p>
-          <h2>Every detail matters.</h2>
+          <h2><span id="welcomeGreeting">Every detail matters.</span><span id="detectiveGreeting" class="notranslate"></span></h2>
           <p>Review the evidence, compare timelines, and choose the suspect who is best supported by the facts.</p>
           <p class="session-label">Choose an investigation length</p>
           <div class="session-options">
@@ -134,6 +140,9 @@
             <h2 id="caseTitle"></h2>
           </div>
           <div class="case-actions">
+            <button id="caseReadAloudBtn" class="icon-btn" type="button" title="Read this case aloud" aria-label="Read this case aloud" aria-pressed="false">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10v4h4l5 4V6l-5 4H4z"/><path d="M16 9a4 4 0 0 1 0 6"/><path d="M18.5 6.5a7.5 7.5 0 0 1 0 11"/></svg>
+            </button>
             <button id="previousBtn" class="icon-btn" type="button" title="Previous case">←</button>
             <button id="nextBtn" class="icon-btn" type="button" title="Next case">→</button>
           </div>
@@ -194,6 +203,10 @@
             <p class="section-kicker">Case report</p>
             <h3 id="resultTitle"></h3>
             <p id="result"></p>
+            <button id="resultReadBtn" class="result-read-btn" type="button" aria-label="Read case answer aloud" aria-pressed="false" title="Read case answer aloud">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10v4h4l5 4V6l-5 4H4z"/><path d="M16 9a4 4 0 0 1 0 6"/><path d="M18.5 6.5a7.5 7.5 0 0 1 0 11"/></svg>
+              <span>Read answer</span>
+            </button>
           </div>
           <button id="nextCaseBtn" class="primary-btn" type="button">Next case →</button>
         </section>
@@ -254,13 +267,13 @@
       <h3>Detective rank</h3>
       <p class="rank-explainer">Your rank is based on your current career score and may change if points are deducted.</p>
       <ul class="guide-rules rank-list">
-        <li>Rookie: 0–499</li>
-        <li>Field Agent: 500–1,499</li>
-        <li>Detective: 1,500–2,999</li>
-        <li>Senior Field Agent: 3,000–4,999</li>
-        <li>Lead Detective: 5,000–7,999</li>
-        <li>Senior Investigator: 8,000–11,999</li>
-        <li>Master Detective: 12,000+</li>
+        <li><span data-rank-label="Rookie" class="notranslate">Rookie</span>: 0–499</li>
+        <li><span data-rank-label="Field Agent" class="notranslate">Field Agent</span>: 500–1,499</li>
+        <li><span data-rank-label="Detective" class="notranslate">Detective</span>: 1,500–2,999</li>
+        <li><span data-rank-label="Senior Field Agent" class="notranslate">Senior Field Agent</span>: 3,000–4,999</li>
+        <li><span data-rank-label="Lead Detective" class="notranslate">Lead Detective</span>: 5,000–7,999</li>
+        <li><span data-rank-label="Senior Investigator" class="notranslate">Senior Investigator</span>: 8,000–11,999</li>
+        <li><span data-rank-label="Master Detective" class="notranslate">Master Detective</span>: 12,000+</li>
       </ul>
       <p class="rank-explainer"><strong>Fresh start:</strong> Clears your score and case progress. Your detective name stays, and new sets will use random cases.</p>
       <button id="helpDoneBtn" class="primary-btn" type="button">Got it</button>
