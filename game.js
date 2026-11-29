@@ -813,6 +813,7 @@ async function initGame() {
     document.getElementById("summaryModal").classList.add("hidden");
     startSession(pendingSessionSize);
   };
+  document.getElementById("shareResultsBtn").onclick = shareSessionResults;
   document.getElementById("summaryCloseBtn").onclick = () => {
     document.getElementById("summaryModal").classList.add("hidden");
     caseFilter = "all";
@@ -857,6 +858,7 @@ async function initGame() {
   soundButton.classList.toggle("muted", !soundEnabled);
   localizeAttribute(soundButton, "aria-label", soundEnabled ? "Mute sound" : "Enable sound");
   localizeAttribute(soundButton, "title", soundEnabled ? "Mute sound" : "Enable sound");
+  document.querySelector(".sound-action-label").textContent = getLocalizedText(soundEnabled ? "Sound on" : "Sound off");
   renderCaseList();
   updateScoreboard();
   renderWelcomeState();
@@ -959,8 +961,48 @@ function toggleSound() {
   button.classList.toggle("muted", !soundEnabled);
   localizeAttribute(button, "aria-label", soundEnabled ? "Mute sound" : "Enable sound");
   localizeAttribute(button, "title", soundEnabled ? "Mute sound" : "Enable sound");
+  document.querySelector(".sound-action-label").textContent = getLocalizedText(soundEnabled ? "Sound on" : "Sound off");
   saveProgress();
   if (soundEnabled) playCaseSound();
+}
+
+async function shareSessionResults() {
+  const results = activeIndices.map((index) => caseResults[index]).filter(Boolean);
+  const correct = results.filter((result) => result.correct).length;
+  const wrong = results.length - correct;
+  const playUrl = new URL(selectedLanguage === "hi" ? "share/hindi.html" : "index.html", APP_BASE_URL).href;
+  const lines = [
+    getLocalizedText("My Detective Desk results"),
+    detectiveName ? `${getLocalizedText("Detective")}: ${detectiveName}` : "",
+    `${getLocalizedText("Set score")}: ${sessionScore}`,
+    `${getLocalizedText("Correct")}: ${correct}/${results.length} · ${getLocalizedText("Wrong")}: ${wrong}`,
+    `${getLocalizedText("Detective rank")}: ${document.getElementById("rankName").textContent}`,
+    `${getLocalizedText("Career score")}: ${totalScore}`,
+    `${getLocalizedText("Play Detective Desk")}: ${playUrl}`,
+  ].filter(Boolean);
+  const shareData = {
+    title: getLocalizedText("Detective Desk — Session results"),
+    text: lines.join("\n"),
+  };
+
+  if (navigator.share) {
+    try {
+      await navigator.share(shareData);
+      return;
+    } catch (error) {
+      if (error.name === "AbortError") return;
+      console.error("Could not share session results:", error);
+    }
+  }
+
+  try {
+    if (!navigator.clipboard?.writeText) throw new Error("Clipboard access is unavailable");
+    await navigator.clipboard.writeText(shareData.text);
+    window.alert(getLocalizedText("Results copied. Share them with a friend!"));
+  } catch (error) {
+    console.error("Could not copy session results:", error);
+    window.prompt(getLocalizedText("Copy your results and share them with a friend:"), shareData.text);
+  }
 }
 
 function celebrate() {

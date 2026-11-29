@@ -20,7 +20,7 @@
   <meta name="twitter:title" content="Detective Desk — Mystery Game">
   <meta name="twitter:description" content="Investigate story-driven mysteries, inspect clues, question suspects, and solve 70 detective cases.">
   <meta name="twitter:image" content="https://riyakkummarii.github.io/Detective_Game_Basic/images/share-card-en.png">
-  <link rel="stylesheet" href="styles/style.css?v=20261129-3">
+  <link rel="stylesheet" href="styles/style.css?v=20261129-4">
 </head>
 <body>
   <div class="app-shell">
@@ -75,37 +75,43 @@
     <main class="workspace">
       <button id="sidebarExpandBtn" class="sidebar-expand-btn" type="button" aria-label="Show case sidebar" aria-expanded="false" aria-controls="caseSidebar" title="Show case sidebar">›</button>
       <header class="topbar">
-        <button id="menuBtn" class="menu-btn" type="button" aria-label="Open case menu" aria-expanded="false" aria-controls="caseSidebar" title="Open case menu">☰</button>
-        <button id="homeBtn" class="home-btn" type="button" aria-label="Return to bureau home" title="Return to bureau home">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 10.5 12 3.75l8.5 6.75M5.5 9.25v11h13v-11M9.5 20.25v-6.5h5v6.5"/></svg>
-        </button>
-        <select id="languageSelect" class="language-select" aria-label="Choose language" title="Choose language">
-          <option value="en">English</option>
-          <option value="hi">हिन्दी</option>
-        </select>
-        <button id="helpBtn" class="help-btn" type="button" aria-label="How to play" title="Instructions, scoring, and detective ranks">
-          <svg class="top-action-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6.5c-2-1.6-4.5-2-8-1.5v13c3.5-.5 6-.1 8 1.5m0-13c2-1.6 4.5-2 8-1.5v13c-3.5-.5-6-.1-8 1.5m0-13v13"/><path d="M6.5 8.5c1.4-.1 2.7.1 3.8.7m7.2-.7c-1.4-.1-2.7.1-3.8.7"/></svg>
-          <span class="top-action-label">How to play</span>
-        </button>
-        <button id="soundBtn" class="sound-btn" type="button" aria-label="Mute sound" title="Mute sound">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10v4h4l5 4V6l-5 4H4z"/><path class="sound-wave" d="M16 9a4 4 0 0 1 0 6m2.5-8.5a7.5 7.5 0 0 1 0 11"/><path class="sound-muted" d="m16 9 5 6m0-6-5 6"/></svg>
-        </button>
-        <button id="feedbackBtn" class="top-action-btn feedback-launch-btn" type="button" aria-label="Share feedback" title="Share feedback">
-          <svg class="top-action-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5.5" width="17" height="13" rx="2"/><path d="m4.5 7 7.5 6 7.5-6"/></svg>
-          <span class="top-action-label">Feedback</span>
-        </button>
-        <button id="resetBtn" class="top-action-btn reset-btn" type="button" aria-label="Fresh start · zero score" aria-describedby="resetTooltip">
-          <svg class="top-action-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 7v5h-5"/><path d="M20 12a8 8 0 1 1-2.3-5.7L20 9"/></svg>
-          <span class="top-action-label">Fresh start</span>
-          <span id="resetTooltip" class="reset-tooltip">Clears your career score and all case progress. Your detective name stays, and new sets will use random cases.</span>
-        </button>
-        <div class="rank-block">
-          <span>Detective rank</span>
-          <strong id="rankName" class="notranslate">Rookie</strong>
+        <div class="topbar-main">
+          <button id="menuBtn" class="menu-btn" type="button" aria-label="Open case menu" aria-expanded="false" aria-controls="caseSidebar" title="Open case menu">☰<span class="mobile-control-label">Menu</span></button>
+          <button id="homeBtn" class="home-btn" type="button" aria-label="Return to bureau home" title="Return to bureau home">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 10.5 12 3.75l8.5 6.75M5.5 9.25v11h13v-11M9.5 20.25v-6.5h5v6.5"/></svg>
+            <span class="mobile-control-label">Home</span>
+          </button>
+          <select id="languageSelect" class="language-select" aria-label="Choose language" title="Choose language">
+            <option value="en">English</option>
+            <option value="hi">हिन्दी</option>
+          </select>
+          <div class="rank-block">
+            <span>Detective rank</span>
+            <strong id="rankName" class="notranslate">Rookie</strong>
+          </div>
+          <div class="score-block">
+            <span>Career score</span>
+            <strong id="totalScore" class="notranslate">0</strong>
+          </div>
         </div>
-        <div class="score-block">
-          <span>Career score</span>
-          <strong id="totalScore" class="notranslate">0</strong>
+        <div class="topbar-tools">
+          <button id="helpBtn" class="help-btn" type="button" aria-label="How to play" title="Instructions, scoring, and detective ranks">
+            <svg class="top-action-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6.5c-2-1.6-4.5-2-8-1.5v13c3.5-.5 6-.1 8 1.5m0-13c2-1.6 4.5-2 8-1.5v13c-3.5-.5-6-.1-8 1.5m0-13v13"/><path d="M6.5 8.5c1.4-.1 2.7.1 3.8.7m7.2-.7c-1.4-.1-2.7.1-3.8.7"/></svg>
+            <span class="top-action-label">How to play</span>
+          </button>
+          <button id="soundBtn" class="sound-btn" type="button" aria-label="Mute sound" title="Mute sound">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10v4h4l5 4V6l-5 4H4z"/><path class="sound-wave" d="M16 9a4 4 0 0 1 0 6m2.5-8.5a7.5 7.5 0 0 1 0 11"/><path class="sound-muted" d="m16 9 5 6m0-6-5 6"/></svg>
+            <span class="top-action-label sound-action-label">Sound on</span>
+          </button>
+          <button id="feedbackBtn" class="top-action-btn feedback-launch-btn" type="button" aria-label="Share feedback" title="Share feedback">
+            <svg class="top-action-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5.5" width="17" height="13" rx="2"/><path d="m4.5 7 7.5 6 7.5-6"/></svg>
+            <span class="top-action-label">Feedback</span>
+          </button>
+          <button id="resetBtn" class="top-action-btn reset-btn" type="button" aria-label="Fresh start · zero score" aria-describedby="resetTooltip">
+            <svg class="top-action-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 7v5h-5"/><path d="M20 12a8 8 0 1 1-2.3-5.7L20 9"/></svg>
+            <span class="top-action-label">Fresh start</span>
+            <span id="resetTooltip" class="reset-tooltip">Clears your career score and all case progress. Your detective name stays, and new sets will use random cases.</span>
+          </button>
         </div>
       </header>
       <div id="translationNotice" class="translation-notice hidden" role="status">
@@ -238,6 +244,7 @@
       </div>
       <div id="summaryCases" class="summary-cases"></div>
       <div class="summary-actions">
+        <button id="shareResultsBtn" class="secondary-btn" type="button">Share results &amp; invite to play</button>
         <button id="summaryAgainBtn" class="secondary-btn" type="button">Play another set</button>
         <button id="summaryCloseBtn" class="primary-btn" type="button">View completed cases</button>
         <button id="summaryHomeBtn" class="secondary-btn" type="button" title="End this set and return to the bureau">Return to bureau</button>
@@ -295,6 +302,6 @@
   <footer>
     <span class="footer-copy">&copy; <span id="year"></span> Riya Kumari. All rights reserved.</span>
   </footer>
-  <script src="game.js?v=20261129-7"></script>
+  <script src="game.js?v=20261129-8"></script>
 </body>
 </html>
