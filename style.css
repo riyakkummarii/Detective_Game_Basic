@@ -10,6 +10,13 @@
   --line: #ddd7c8;
 }
 
+::highlight(speech-word) {
+  color: var(--ink);
+  background-color: #f2d58d;
+  text-decoration: underline;
+  text-decoration-color: var(--gold);
+}
+
 * { box-sizing: border-box; }
 
 html, body {

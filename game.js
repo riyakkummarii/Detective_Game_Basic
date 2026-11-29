@@ -488,6 +488,7 @@ function observeDynamicText() {
 
 function stopReading() {
   if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+  if (window.CSS?.highlights) window.CSS.highlights.delete("speech-word");
   speechReading = false;
   speechUtterance = null;
   document.querySelectorAll(".clue-read-btn, .suspect-read-btn, .result-read-btn").forEach((button) => {
@@ -519,10 +520,61 @@ function findSpeechVoice(languagePrefix) {
   ) || null;
 }
 
-function startReading(text, button, isCase = false) {
+function collectSpeechTextNodes(elements) {
+  const textNodes = [];
+  elements.filter(Boolean).forEach((element) => {
+    const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+    let node;
+    while ((node = walker.nextNode())) textNodes.push(node);
+  });
+  return textNodes;
+}
+
+function isSpeechWordCharacter(character) {
+  return character !== undefined && /[\p{L}\p{M}\p{N}]/u.test(character);
+}
+
+function findSpeechWordRange(textNodes, word, cursor) {
+  for (let nodeIndex = cursor.nodeIndex; nodeIndex < textNodes.length; nodeIndex += 1) {
+    const node = textNodes[nodeIndex];
+    const text = node.nodeValue || "";
+    let start = nodeIndex === cursor.nodeIndex ? cursor.offset : 0;
+    let index = text.indexOf(word, start);
+    while (index !== -1) {
+      const end = index + word.length;
+      if (!isSpeechWordCharacter(text[index - 1]) && !isSpeechWordCharacter(text[end])) {
+        const range = document.createRange();
+        range.setStart(node, index);
+        range.setEnd(node, end);
+        cursor.nodeIndex = nodeIndex;
+        cursor.offset = end;
+        return range;
+      }
+      index = text.indexOf(word, index + 1);
+    }
+  }
+  return null;
+}
+
+function highlightSpokenWord(utterance, event, textNodes, cursor) {
+  if (!window.CSS?.highlights || typeof Highlight === "undefined") return;
+  const text = utterance.text;
+  let start = Math.max(0, event.charIndex || 0);
+  while (start < text.length && !isSpeechWordCharacter(text[start])) start += 1;
+  let end = start;
+  while (end < text.length && isSpeechWordCharacter(text[end])) end += 1;
+  if (end === start) return;
+
+  const range = findSpeechWordRange(textNodes, text.slice(start, end), cursor);
+  if (range) window.CSS.highlights.set("speech-word", new Highlight(range));
+}
+
+function startReading(text, button, isCase = false, highlightElements = []) {
   stopReading();
   const utterance = new SpeechSynthesisUtterance(text);
   const languagePrefix = selectedLanguage === "hi" ? "hi" : "en";
+  const textNodes = collectSpeechTextNodes(highlightElements);
+  const highlightCursor = { nodeIndex: 0, offset: 0 };
   utterance.lang = selectedLanguage === "hi" ? "hi-IN" : "en-US";
   utterance.rate = 0.95;
   speechUtterance = utterance;
@@ -537,6 +589,11 @@ function startReading(text, button, isCase = false) {
 
   utterance.onend = () => {
     if (speechUtterance === utterance) stopReading();
+  };
+  utterance.onboundary = (event) => {
+    if (speechUtterance === utterance) {
+      highlightSpokenWord(utterance, event, textNodes, highlightCursor);
+    }
   };
   utterance.onerror = (event) => {
     if (speechUtterance !== utterance) return;
@@ -562,19 +619,22 @@ function readCurrentCase() {
     return;
   }
 
-  const title = document.getElementById("caseTitle")?.innerText || "";
-  const story = document.getElementById("storyText")?.innerText || "";
-  const clueText = [...document.querySelectorAll(".found-clue")]
+  const titleElement = document.getElementById("caseTitle");
+  const storyElement = document.getElementById("storyText");
+  const clueElements = [...document.querySelectorAll(".found-clue")];
+  const title = titleElement?.innerText || "";
+  const story = storyElement?.innerText || "";
+  const clueText = clueElements
     .map((element) => element.innerText)
     .join(". ");
   const text = prepareSpeechText([title, story, clueText].filter(Boolean).join(". "));
   if (!text) return;
 
   const button = document.getElementById("caseReadAloudBtn");
-  startReading(text, button, true);
+  startReading(text, button, true, [titleElement, storyElement, ...clueElements]);
 }
 
-function readText(text, button) {
+function readText(text, button, highlightElements = []) {
   if (!("speechSynthesis" in window)) {
     window.alert(getLocalizedText("Read-aloud is not available in this browser."));
     return;
@@ -586,7 +646,7 @@ function readText(text, button) {
     return;
   }
 
-  startReading(text, button);
+  startReading(text, button, false, highlightElements);
 }
 
 async function loadCases() {
@@ -1049,7 +1109,7 @@ function appendFoundClue(displayClue) {
   readButton.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10v4h4l5 4V6l-5 4H4z"/><path d="M16 9a4 4 0 0 1 0 6"/><path d="M18.5 6.5a7.5 7.5 0 0 1 0 11"/></svg>';
   readButton.onclick = () => {
     const text = `${name.textContent}. ${detail.textContent}`;
-    readText(text, readButton);
+    readText(text, readButton, [name, detail]);
   };
   entry.append(name, document.createElement("br"), detail, readButton);
   document.getElementById("foundClues").appendChild(entry);
@@ -1078,7 +1138,7 @@ function renderSuspects(gameCase, displayCase = getLocalizedCase(gameCase)) {
     readButton.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10v4h4l5 4V6l-5 4H4z"/><path d="M16 9a4 4 0 0 1 0 6"/><path d="M18.5 6.5a7.5 7.5 0 0 1 0 11"/></svg>';
     readButton.onclick = (event) => {
       event.stopPropagation();
-      readText(button.innerText, readButton);
+      readText(button.innerText, readButton, [button]);
     };
     row.append(button, readButton);
     suspectButtons.appendChild(row);
@@ -1219,9 +1279,9 @@ function renderResult(saved) {
   const resultReadButton = document.getElementById("resultReadBtn");
   resultReadButton.classList.remove("hidden");
   resultReadButton.onclick = () => {
-    const title = document.getElementById("resultTitle").innerText;
-    const answer = document.getElementById("result").innerText;
-    readText(`${title}. ${answer}`, resultReadButton);
+    const title = document.getElementById("resultTitle");
+    const answer = document.getElementById("result");
+    readText(`${title.innerText}. ${answer.innerText}`, resultReadButton, [title, answer]);
   };
   const nextCaseButton = document.getElementById("nextCaseBtn");
   const nextCaseLabel = sessionComplete()
