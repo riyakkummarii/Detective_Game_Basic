@@ -500,7 +500,7 @@ function prepareSpeechText(text) {
     .replace(/डॉ(?=\.|\s|$|[,!?।])\.?/g, "डॉक्टर")
     .replace(/[→←]/g, "")
     .replace(/\s*[—–]\s*/g, selectedLanguage === "hi" ? " " : ", ")
-    .replace(/\./g, selectedLanguage === "hi" ? " " : ".")
+    .replace(/[.,،;:!?।॥]/g, selectedLanguage === "hi" ? " " : "$&")
     .replace(/\s+/g, " ")
     .trim();
 }
